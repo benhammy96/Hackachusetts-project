@@ -1,136 +1,79 @@
-# Atlas 🌍
+# Atlas
 
-**Explainable data center site screening for Massachusetts.**
+[Open the live map](https://hackachusetts-project.vercel.app) · [Site inspector](verification/inspector.png) · [Phone view](verification/mobile.png) · [Scoring notes](ATLAS.md)
 
-Click anywhere in Massachusetts, pick a data center size, and get a transparent
-0–10 suitability score with the reasons behind it — grid access, clean power,
-water, climate risk, land readiness, community impact, and environmental
-justice. Built for the Hackachusetts 2026 Climate Tech track.
+Atlas screens possible data center locations across Massachusetts. Select a site to see how grid access, land use and community impact shape its score. Change the demand, cooling system or scoring lens to see which tradeoffs matter.
 
-> No tool lets a resident, town, or developer click a spot in Massachusetts and
-> see whether it is a good or bad place for a data center, and why. Atlas does.
+Built for the Hackachusetts 2026 Climate Tech track.
 
----
+![Atlas showing ranked sites, the statewide suitability map and example locations](verification/overview.png)
 
-## What it does
+## Try a screening
 
-- **Click-to-score map** — pick any location in MA and get an explainable score
-  in milliseconds. Scoring runs in the browser, so sliders update instantly.
-- **Two lenses** — see the site through a **Buildability** lens and a
-  **Community** lens, and where they disagree.
-- **Fatal-flaw screening** — hard exclusions (protected land, wetlands,
-  floodplain, drinking-water zones) are called out with the reason.
-- **EO 658 awareness** — flags Massachusetts Executive Order 658 obligations for
-  large loads (community approval, clean-energy matching) based on the chosen size.
-- **Town-meeting briefs** — generates a plain-language brief (optionally written
-  by Claude on Amazon Bedrock, with a deterministic offline fallback).
+1. Open **Holyoke** in the inspector. Compare the buildability and community scores, then expand a factor to inspect its measurement and source.
+2. Switch from **Resident** to **Developer**. Atlas changes the weighting and reranks the eligible sites. The underlying measurements stay the same.
+3. **Pin** the site and use **Find better** to look for higher-scoring cells within 25 km. Pin another site and open **Compare**.
+4. Change the electricity price in **Cost**, then generate a developer report or export the site evidence as JSON.
+5. Reset the map and open **Quabbin Reservoir** to see how a hard exclusion overrides the score.
 
-> **Screening tool, not an engineering verdict.** Scores are a transparent
-> shortlisting signal built on modeling assumptions, not regulatory or
-> engineering determinations. Legal and dataset claims should be verified
-> against primary sources before being treated as fact. See `ATLAS.md`.
+On phones, use **Map**, **Sites** and **Inspector** to move between views. Tap the demand control to change the scenario, compare sites, inspect data sources or export evidence. On desktop, press `/` for town search, `⌘ K` or `Ctrl K` for commands, and `?` for shortcuts.
 
-## Tech stack
+## How it works
 
-| Layer     | Technology                                                |
-| --------- | --------------------------------------------------------- |
-| Framework | Next.js 16 (App Router), React 19, TypeScript             |
-| Mapping   | MapLibre GL + deck.gl, H3 hex grid, Turf.js               |
-| Styling   | Tailwind CSS 4, Radix UI primitives                       |
-| AI briefs | Amazon Bedrock (Claude) — optional, with offline fallback |
-| Data prep | Python pipeline (H3 hexes from public GIS sources)        |
-| Testing   | Vitest + fast-check (property-based)                      |
+The Python pipeline combines public GIS layers into a columnar dataset of **36,055 H3 cells**. The October 2026 snapshot covers 351 municipalities. Each resolution 8 cell represents roughly 0.74 km². The browser indexes the records by H3 ID and scores them locally. MapLibre and deck.gl render the map and optional overlays.
 
-## Quick start
+Of the shipped cells, 19,662 trigger a hard exclusion and 16,393 enter the ranked list. An exclusion returns zero and shows the reason. For other cells the model normalizes each available factor to a value between zero and one, then calculates two weighted scores out of ten.
 
-Requires **Node.js ≥ 20.9**.
+| Buildability | Weight | Community | Weight |
+| --- | ---: | --- | ---: |
+| Grid access | 35 | Residents nearby | 30 |
+| Clean power proximity | 25 | Environmental justice | 30 |
+| Fiber and latency | 20 | Water | 20 |
+| Land readiness | 20 | Climate risk | 20 |
 
-```bash
-npm install
+Missing factors drop out of the weighted average. The resident lens gives community a 65% exponent in the geometric mean. The developer lens gives buildability the 65% exponent. Site and design bonuses add up to one point, with a final cap of ten. See the [scoring engine](lib/score.ts), [weights](lib/weights.ts) and [calibration tests](tests/calibration.test.ts).
+
+**Interpretation matters.** A cell can cover several parcels. Atlas does not establish land availability, zoning approval or utility capacity. Distance to a transmission line measures proximity only. The EO 658 checklist links to the primary text for follow-up. Review sources and data gaps before using a screening result for a decision.
+
+## Run locally
+
+Use Node.js 22.12 or later and npm. Prebuilt data ships in [public/data](public/data), so the web app needs no Python environment or API key.
+
+```sh
+npm ci
 npm run dev
 ```
 
-Open **http://localhost:3000**. The app runs fully offline — the basemap and all
-scoring data are served from local files, and no API key is required for the
-core experience.
+Open [localhost:3000](http://localhost:3000). The 2D map, scoring data and fonts are served locally. The optional 3D basemap uses OpenFreeMap tiles and falls back to local geometry when unavailable. The interactive map requires WebGL 2.
 
-### Other commands
+## Verification
 
-```bash
-npm run build       # production build
-npm start           # serve the production build
-npm run typecheck   # tsc --noEmit
-npm test            # run the Vitest suite
+```sh
+npm run typecheck
+npm test
+npm run build
+npx playwright install chromium
+npm run test:browser
 ```
 
-## Project structure
+Vitest and fast-check exercise model invariants, the shipped grid, cost scenarios and API validation. Playwright launches the production build on port 3072 and checks desktop and touch workflows, exports, comparisons, responsive layouts and network failures. To use Chrome already installed on your machine, skip the browser download and run `PLAYWRIGHT_CHANNEL=chrome npm run test:browser`.
 
+Run `npm start` after building to preview the production app.
+
+## Optional integrations
+
+### Brief generation
+
+The [streaming route](app/api/brief/route.ts) calculates the score, alternatives, checklist and costs on the server. A deterministic composer writes the brief by default. If the service disconnects, the browser can compose the report from the loaded data and current inputs.
+
+To use Amazon Bedrock, configure AWS credentials in the server environment and set `BEDROCK_MODEL_ID` and `AWS_REGION`. Keep credentials out of the repository.
+
+### Data rebuild
+
+The [pipeline](pipeline) downloads GIS inputs and generates the grid, map layers and metadata. These commands require network access and can replace the tracked data snapshot.
+
+```sh
+npm run setup:pipeline
+npm run pipeline
+npm run assumptions
 ```
-.
-├── app/                  # Next.js App Router
-│   ├── page.tsx          # main screen (map + panels)
-│   ├── layout.tsx
-│   └── api/brief/        # streaming brief endpoint (Bedrock or offline)
-├── components/           # UI: atlas-map, score-breakdown, brief-panel, ...
-├── lib/                  # scoring, EO 658 checklist, formatting, hex helpers
-├── pipeline/             # Python: build H3 hex data from public GIS sources
-├── public/data/          # prebuilt hex grid + map layers (GeoJSON/JSON)
-├── scripts/              # build helpers (maplibre worker, briefs cache)
-├── ATLAS.md              # full product + scoring spec
-└── UI_DESIGN.md          # UI design notes
-```
-
-## How scoring works
-
-Each candidate location is scored on factors grouped into two lenses, each factor
-normalized to `[0, 1]` where 1 is best. Missing data is dropped from the average
-rather than counted as "bad", so gaps never unfairly sink a site.
-
-**Buildability:** grid access (35), clean power access (25), fiber/latency (20),
-land readiness (20).
-**Community:** residents nearby (30), environmental justice (30), water (20),
-climate risk (20).
-
-The two lens scores are combined with a geometric mean (tunable by audience), any
-hard exclusion forces the score to 0, and small bonuses (e.g. brownfield reuse,
-closed-loop cooling) are capped at +1.0.
-
-| Score   | Label                    |
-| ------- | ------------------------ |
-| 8.0–10  | Strong site              |
-| 6.0–7.9 | Workable with conditions |
-| 4.0–5.9 | Contested site           |
-| 0.1–3.9 | Do not build here        |
-| 0       | Fatal flaw               |
-
-**Design principle:** environmental justice is a protection, never an advantage —
-a burdened neighborhood always lowers the score. Full formulas, invariants, and
-calibration sites are in [`ATLAS.md`](./ATLAS.md).
-
-## Data pipeline (optional)
-
-The app ships with prebuilt data in `public/data/`, so you don't need to run the
-pipeline to use Atlas. To regenerate the H3 hex grid from source GIS data:
-
-```bash
-npm run setup:pipeline   # create venv + install pipeline/requirements.txt
-npm run pipeline         # build hex grid
-npm run assumptions      # build assumptions/metadata
-```
-
-## AI briefs (optional)
-
-Town-meeting briefs work with no setup — a deterministic composer produces them
-offline. To have them written by Claude on Amazon Bedrock instead, set:
-
-```bash
-BEDROCK_MODEL_ID=<your-model-id>
-AWS_REGION=<your-region>
-```
-
-with AWS credentials available in the environment. Without these, Atlas quietly
-falls back to the offline brief and labels it as such.
-
-## License
-
-Built for Hackachusetts 2026. See repository for license details.

@@ -4,6 +4,10 @@ import * as React from "react";
 import * as Tabs from "@radix-ui/react-tabs";
 import {
   Ban,
+  ArrowUpRight,
+  Database,
+  ScanSearch,
+  ChevronRight,
   Copy,
   Crosshair,
   FileText,
@@ -15,14 +19,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { useAtlas } from "./atlas-provider";
-import {
-  Button,
-  EmptyState,
-  Kbd,
-  KeyCombo,
-  Separator,
-  StatusTag,
-} from "./ui/primitives";
+import { Button, Kbd, KeyCombo, StatusTag } from "./ui/primitives";
 import { InfoDot, Hint } from "./ui/info";
 import { ScoreBreakdown } from "./score-breakdown";
 import { CostEstimate } from "./cost-estimate";
@@ -36,7 +33,7 @@ import {
   fmtUsd,
   titleCase,
 } from "@/lib/format";
-import { COOLING_LABEL, LENS_LABEL, presetFor } from "@/lib/weights";
+import { LENS_LABEL, presetFor } from "@/lib/weights";
 import { estimate } from "@/lib/economics";
 import type { HexRecord, ScoreResult } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -44,20 +41,20 @@ import { cn } from "@/lib/utils";
 const EXAMPLES: { label: string; detail: string; lat: number; lng: number }[] =
   [
     {
-      label: "Holyoke, near MGHPCC",
-      detail: "On the grid and next to river hydro, inside an EJ block group",
+      label: "Holyoke",
+      detail: "Hydropower near the computing center",
       lat: 42.2025,
       lng: -72.6079,
     },
     {
-      label: "Chelsea, residential",
-      detail: "Dense housing, EJ block group, no developable land class",
+      label: "Chelsea",
+      detail: "Dense residential neighborhood",
       lat: 42.3918,
       lng: -71.0328,
     },
     {
       label: "Quabbin Reservoir",
-      detail: "A fatal flaw: open water in a drinking water supply watershed",
+      detail: "Protected drinking water supply",
       lat: 42.38,
       lng: -72.29,
     },
@@ -65,9 +62,13 @@ const EXAMPLES: { label: string; detail: string; lat: number; lng: number }[] =
 
 export function SiteInspector({
   onOpenBrief,
+  onShowMap,
+  onOpenSources,
   findBetterSignal = 0,
 }: {
   onOpenBrief: () => void;
+  onShowMap: () => void;
+  onOpenSources: () => void;
   /** Bumped by the F shortcut and the command menu to run "Find better". */
   findBetterSignal?: number;
 }) {
@@ -82,7 +83,7 @@ export function SiteInspector({
     pinned,
     togglePin,
     select,
-    flyTo,
+    scoreFor,
     scenario,
     meta,
   } = useAtlas();
@@ -99,15 +100,19 @@ export function SiteInspector({
   >(null);
   const [searching, setSearching] = React.useState(false);
 
+  const pendingSearch = React.useRef(0);
   React.useEffect(() => {
     setAlternatives(null);
+    setSearching(false);
+    return () => cancelAnimationFrame(pendingSearch.current);
   }, [selected?.h3, mw, cooling, lens]);
 
   const findBetter = () => {
     if (!index || !selected) return;
     setSearching(true);
     // Deferred so the button's pressed state paints before the scan runs.
-    requestAnimationFrame(() => {
+    cancelAnimationFrame(pendingSearch.current);
+    pendingSearch.current = requestAnimationFrame(() => {
       const found = findAlternatives(index, selected, {
         mw,
         cooling,
@@ -152,41 +157,87 @@ export function SiteInspector({
   if (!selected || !selectedScore) {
     return (
       <Aside>
-        <EmptyState title="Pick a location">
-          <p>
-            Click anywhere in Massachusetts to screen a {mw} MW{" "}
-            {COOLING_LABEL[cooling].toLowerCase()} data centre at that spot.
-            Atlas snaps the click to a{" "}
-            {meta ? meta.hex_area_km2.toFixed(2) : "0.74"} km² screening cell
-            and shows the evidence behind the score.
-          </p>
-          <Separator className="my-3" />
-          <p className="eyebrow">Start from a known site</p>
-          <ul className="space-y-1">
-            {EXAMPLES.map((ex) => (
-              <li key={ex.label}>
-                <button
-                  onClick={() => {
-                    const hex = index?.at(ex.lat, ex.lng);
-                    if (hex) {
-                      select(hex.h3);
-                      flyTo(ex.lat, ex.lng, 14.5);
-                    }
-                  }}
-                  className="w-full rounded-[6px] border border-line bg-raised/40 px-2.5 py-2 text-left transition-colors hover:border-subtle hover:bg-raised"
-                >
-                  <span className="flex items-center gap-1.5 text-[12px] font-medium text-fg">
-                    <MapPin size={11} aria-hidden className="text-accent" />
-                    {ex.label}
-                  </span>
-                  <span className="mt-0.5 block text-[11px] leading-snug text-subtle">
-                    {ex.detail}
-                  </span>
-                </button>
-              </li>
-            ))}
+        <div className="flex h-13 shrink-0 items-center gap-2 border-b border-line px-5">
+          <ScanSearch size={17} aria-hidden className="text-accent" />
+          <h2 className="text-sm font-semibold">Site inspector</h2>
+        </div>
+        <div className="flex flex-1 flex-col p-5">
+          <div className="intro-site py-5 text-center">
+            <SiteGraphic />
+            <h3 className="mt-4 text-xl font-semibold tracking-tight">
+              Screen a site
+            </h3>
+            <p className="mx-auto mt-2 max-w-[295px] text-[13px] leading-5 text-muted">
+              Select a map cell or ranked site to see how it scores for a {mw}{" "}
+              MW data center under the {LENS_LABEL[lens].toLowerCase()} lens.
+            </p>
+            <Button onClick={onShowMap} className="mt-4 h-10 lg:hidden">
+              Choose on map
+            </Button>
+          </div>
+          <div className="mb-3 mt-4 flex items-center justify-between">
+            <h3 className="eyebrow">Example sites</h3>
+            <span className="text-xs text-subtle">Score / 10</span>
+          </div>
+          <ul className="space-y-2">
+            {EXAMPLES.map((ex) => {
+              const hex = index?.at(ex.lat, ex.lng);
+              if (!hex) return null;
+              const result = scoreFor(hex);
+              return (
+                <li key={ex.label}>
+                  <button
+                    onClick={() => select(hex.h3, { fly: true })}
+                    className="group flex w-full items-center gap-2 rounded-lg border border-line bg-raised/55 p-3 text-left transition-colors hover:border-accent/60 hover:bg-raised"
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center gap-1.5 text-[13px] font-semibold">
+                        {ex.label}
+                        <ArrowUpRight
+                          aria-hidden
+                          size={13}
+                          className="text-subtle group-hover:text-accent"
+                        />
+                      </span>
+                      <span className="mt-1 block text-xs leading-relaxed text-muted">
+                        {ex.detail}
+                      </span>
+                    </span>
+                    <span
+                      className="num rounded-md px-2 py-1 text-sm font-semibold"
+                      style={{
+                        color: result.band.color,
+                        backgroundColor: result.band.color + "19",
+                      }}
+                    >
+                      {fmtScore(result.score)}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
           </ul>
-        </EmptyState>
+          {meta && (
+            <div className="mt-auto pt-8">
+              <button
+                onClick={onOpenSources}
+                className="flex w-full items-center gap-3 border-t border-line pt-4 text-left text-muted hover:text-accent"
+              >
+                <Database aria-hidden size={18} />
+                <span className="flex-1">
+                  <span className="block text-[13px] font-medium">
+                    {fmtInt(meta.hex_count)} screening cells
+                  </span>
+                  <span className="text-xs text-subtle">
+                    {meta.hex_area_km2.toFixed(2)} km² each ·{" "}
+                    {Object.keys(meta.sources).length} datasets
+                  </span>
+                </span>
+                <ChevronRight aria-hidden size={16} />
+              </button>
+            </div>
+          )}
+        </div>
       </Aside>
     );
   }
@@ -195,6 +246,7 @@ export function SiteInspector({
   const preset = presetFor(mw);
   const eo = eo658Checklist(mw);
   const isPinned = pinned.includes(selected.h3);
+  const unknowns = r.unresolved.filter((item) => item.severity === "critical");
   const cost = scenario ? estimate(scenario) : null;
 
   return (
@@ -203,7 +255,7 @@ export function SiteInspector({
       <div
         role="toolbar"
         aria-label="Site actions"
-        className="sticky top-0 z-10 flex h-9 shrink-0 items-center gap-0.5 border-b border-line bg-panel px-2"
+        className="sticky top-0 z-10 flex h-12 shrink-0 items-center justify-between border-b border-line bg-panel px-2"
       >
         <ToolButton
           label={isPinned ? "Unpin" : "Pin"}
@@ -217,10 +269,13 @@ export function SiteInspector({
           <Pin size={12} aria-hidden />
         </ToolButton>
         <ToolButton
-          label="Zoom to"
+          label="Zoom"
           hint="Zoom the map to this cell"
           keys={["Z"]}
-          onClick={() => select(selected.h3, { fly: true })}
+          onClick={() => {
+            select(selected.h3, { fly: true });
+            onShowMap();
+          }}
         >
           <Crosshair size={12} aria-hidden />
         </ToolButton>
@@ -233,7 +288,7 @@ export function SiteInspector({
         </ToolButton>
         <ToolButton
           label="Copy coords"
-          hint="Copy the cell centre as latitude, longitude"
+          hint="Copy the cell center as latitude, longitude"
           onClick={() =>
             copy(
               `${selected.lat.toFixed(5)}, ${selected.lng.toFixed(5)}`,
@@ -247,7 +302,10 @@ export function SiteInspector({
           label="Close"
           hint="Clear the selection"
           keys={["Esc"]}
-          onClick={() => select(null)}
+          onClick={() => {
+            select(null);
+            onShowMap();
+          }}
           iconOnly
           className="ml-auto"
         >
@@ -258,34 +316,29 @@ export function SiteInspector({
       {/* 1. Where */}
       <div className="px-4 pt-3">
         <div className="min-w-0">
-          <h2 className="truncate text-[15px] font-semibold text-fg">
+          <h2 className="truncate text-xl font-semibold tracking-tight text-fg">
             {titleCase(selected.town)}
           </h2>
-          <p className="num mt-0.5 text-[10.5px] text-subtle">
+          <p className="num mt-0.5 text-xs text-subtle">
             {fmtLatLng(selected.lat, selected.lng)}
           </p>
         </div>
-        <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted">
-          <span>
-            {meta ? meta.hex_area_km2.toFixed(2) : "0.74"} km² screening cell
-          </span>
-          <span aria-hidden className="text-subtle">
-            ·
-          </span>
-          <Hint
-            content={
-              <>
-                Atlas holds no ownership or listing record for this cell.
-                Nothing here indicates that land is available, and a vacant cell
-                is not a site for sale.
-              </>
-            }
-          >
-            <span className="cursor-help border-b border-dotted border-subtle text-warn">
-              Availability unknown
+        <details className="mt-2 text-xs text-muted">
+          <summary className="cursor-pointer">
+            {meta ? meta.hex_area_km2.toFixed(2) : "0.74"} km² cell ·{" "}
+            <span className="text-warn">
+              {unknowns.length} checks unresolved
             </span>
-          </Hint>
-        </p>
+          </summary>
+          <ul className="mt-2 space-y-2 rounded-lg border border-line bg-raised p-3">
+            {unknowns.map((u) => (
+              <li key={u.key}>
+                <strong className="text-fg">{u.label}</strong>
+                <p className="mt-1 leading-relaxed">{u.detail}</p>
+              </li>
+            ))}
+          </ul>
+        </details>
       </div>
 
       {/* 2. Score */}
@@ -303,15 +356,12 @@ export function SiteInspector({
             </div>
             <ul className="mt-2 space-y-1">
               {r.exclusionReasons.map((reason) => (
-                <li
-                  key={reason}
-                  className="text-[11.5px] leading-snug text-muted"
-                >
+                <li key={reason} className="text-xs leading-snug text-muted">
                   {reason}
                 </li>
               ))}
             </ul>
-            <p className="mt-2 border-t border-line pt-1.5 text-[10.5px] leading-snug text-subtle">
+            <p className="mt-2 border-t border-line pt-1.5 text-[11px] leading-snug text-subtle">
               A hard screen returns zero before any bonus is applied. This is a
               preliminary geospatial screen from published polygons, not a legal
               determination for a specific parcel.
@@ -344,22 +394,30 @@ export function SiteInspector({
             </div>
 
             {r.bonuses.length > 0 && (
-              <ul className="mt-2 space-y-0.5">
-                {r.bonuses.map((b) => (
-                  <li
-                    key={b.key}
-                    className="flex items-baseline gap-1.5 text-[11px] text-ok"
-                  >
-                    <span className="num shrink-0">+{b.amount.toFixed(1)}</span>
-                    <span className="min-w-0 text-muted">{b.label}</span>
-                  </li>
-                ))}
-                {r.bonusTotal < r.bonuses.reduce((s, b) => s + b.amount, 0) && (
-                  <li className="text-[10px] text-subtle">
-                    Capped at +{r.bonusTotal.toFixed(1)}
-                  </li>
-                )}
-              </ul>
+              <details className="mt-2 text-xs text-muted">
+                <summary className="cursor-pointer text-ok">
+                  +{r.bonusTotal.toFixed(1)} in site and design bonuses
+                </summary>
+                <ul className="mt-2 space-y-0.5">
+                  {r.bonuses.map((b) => (
+                    <li
+                      key={b.key}
+                      className="flex items-baseline gap-1.5 text-[11px] text-ok"
+                    >
+                      <span className="num shrink-0">
+                        +{b.amount.toFixed(1)}
+                      </span>
+                      <span className="min-w-0 text-muted">{b.label}</span>
+                    </li>
+                  ))}
+                  {r.bonusTotal <
+                    r.bonuses.reduce((s, b) => s + b.amount, 0) && (
+                    <li className="text-[11px] text-subtle">
+                      Capped at +{r.bonusTotal.toFixed(1)}
+                    </li>
+                  )}
+                </ul>
+              </details>
             )}
           </div>
         )}
@@ -381,7 +439,7 @@ export function SiteInspector({
         <KeyMetric
           label="Annual power cost"
           value={cost ? fmtUsd(cost.annualElectricityUsd) : "Not available"}
-          note="modelled"
+          note="Modeled"
         />
         <KeyMetric
           label="Flood"
@@ -409,7 +467,7 @@ export function SiteInspector({
       <Tabs.Root defaultValue="factors" className="mt-3">
         <Tabs.List
           aria-label="Site evidence"
-          className="sticky top-9 z-10 flex h-8 items-stretch gap-1 border-y border-line bg-panel px-3"
+          className="sticky top-12 z-10 flex h-11 items-stretch justify-between border-y border-line bg-panel px-3"
         >
           <InspectorTab value="factors">Factors</InspectorTab>
           <InspectorTab value="measurements">Measurements</InspectorTab>
@@ -426,7 +484,7 @@ export function SiteInspector({
               side="left"
               content={
                 <>
-                  Each factor is normalised to 0–1 where 1 is most favourable,
+                  Each factor is normalized to 0–1 where 1 is most favorable,
                   then weighted inside its lens. A factor with no data is
                   dropped from both the numerator and the denominator, so
                   missing data cannot read as a bad site or a good one. Expand a
@@ -443,30 +501,30 @@ export function SiteInspector({
         </Tabs.Content>
 
         <Tabs.Content value="eo658" className="px-4 pt-3 outline-none">
-          <p className="text-[11.5px] leading-snug text-muted">{eo.summary}</p>
+          <p className="text-xs leading-snug text-muted">{eo.summary}</p>
           {eo.items.length > 0 && (
             <ul className="mt-2 space-y-2">
               {eo.items.map((item) => (
                 <li key={item.section}>
-                  <p className="text-[11.5px] font-medium leading-snug text-fg">
+                  <p className="text-xs font-medium leading-snug text-fg">
                     <span className="num text-subtle">{item.section}</span> —{" "}
                     {item.title}
                   </p>
-                  <p className="mt-0.5 text-[10.5px] leading-snug text-subtle">
+                  <p className="mt-0.5 text-[11px] leading-snug text-subtle">
                     {item.detail}
                   </p>
                 </li>
               ))}
             </ul>
           )}
-          <p className="mt-2 border-t border-line pt-1.5 text-[10.5px] leading-snug text-warn/80">
+          <p className="mt-2 border-t border-line pt-1.5 text-[11px] leading-snug text-warn/80">
             {eo.disclaimer}
           </p>
           <a
             href={eo.primarySourceUrl}
             target="_blank"
             rel="noreferrer"
-            className="mt-1 inline-block text-[10.5px] text-accent hover:underline"
+            className="mt-1 inline-block text-[11px] text-accent hover:underline"
           >
             Read Executive Order 658 →
           </a>
@@ -478,20 +536,27 @@ export function SiteInspector({
       </Tabs.Root>
 
       {/* 7. Actions */}
-      <div className="sticky bottom-0 mt-4 border-t border-line bg-panel px-4 py-3">
+      <div className="sticky bottom-0 z-10 mt-4 max-h-[min(50dvh,300px)] shrink-0 overflow-y-auto border-t border-line bg-panel px-3 py-3">
         <div className="flex gap-1.5">
-          <Button variant="primary" onClick={onOpenBrief} className="flex-1">
+          <Button
+            variant="primary"
+            onClick={onOpenBrief}
+            className="h-10 flex-1 whitespace-nowrap px-2"
+          >
             <FileText size={13} aria-hidden />
             Generate brief
             <Kbd className="ml-1">B</Kbd>
           </Button>
           <Button
-            onClick={findBetter}
+            className="h-10 whitespace-nowrap px-2"
+            onClick={() =>
+              alternatives ? setAlternatives(null) : findBetter()
+            }
             disabled={searching}
             title="Scan 25 km for better cells (F)"
           >
             <Target size={13} aria-hidden />
-            {searching ? "Scanning…" : "Find better"}
+            {searching ? "Scanning…" : alternatives ? "Dismiss" : "Find better"}
             <Kbd className="ml-1">F</Kbd>
           </Button>
         </div>
@@ -514,7 +579,7 @@ export function SiteInspector({
                       className="w-full rounded-[6px] border border-line bg-raised/50 px-2 py-1.5 text-left transition-colors hover:border-accent/50"
                     >
                       <span className="flex items-baseline justify-between gap-2">
-                        <span className="flex min-w-0 items-center gap-1 text-[11.5px] font-medium text-fg">
+                        <span className="flex min-w-0 items-center gap-1 text-xs font-medium text-fg">
                           <Navigation
                             size={10}
                             aria-hidden
@@ -529,7 +594,7 @@ export function SiteInspector({
                           {a.score.toFixed(1)}
                         </span>
                       </span>
-                      <span className="mt-0.5 block truncate text-[10.5px] text-subtle">
+                      <span className="mt-0.5 block truncate text-[11px] text-subtle">
                         {a.reason}
                       </span>
                     </button>
@@ -544,12 +609,55 @@ export function SiteInspector({
   );
 }
 
+function SiteGraphic() {
+  return (
+    <svg viewBox="0 0 180 110" fill="none" aria-hidden className="mx-auto w-40">
+      <g strokeLinejoin="round">
+        {[24, 12, 0].map((offset, i) => (
+          <g
+            key={offset}
+            transform={`translate(0 ${offset})`}
+            opacity={0.35 + i * 0.3}
+          >
+            <path
+              d="M24 52 90 22 156 52 90 82Z"
+              fill="#122e34"
+              stroke="#50c7b7"
+              strokeWidth="1.4"
+            />
+            <path
+              d="M46 42 112 72 M68 32 134 62 M134 42 68 72 M112 32 46 62"
+              stroke="#56c9bc"
+              opacity=".45"
+            />
+          </g>
+        ))}
+        <ellipse cx="90" cy="52" rx="17" ry="7" stroke="#60dfcb" />
+        <path
+          d="M90 50C86 46 72 32 72 21a18 18 0 1 1 36 0c0 11-14 25-18 29Z"
+          fill="#59dfca"
+          stroke="#101820"
+          strokeWidth="2.5"
+        />
+        <circle cx="90" cy="21" r="6" fill="#101820" />
+      </g>
+    </svg>
+  );
+}
+
 function Aside({ children }: { children: React.ReactNode }) {
+  const { selected } = useAtlas();
+  const ref = React.useRef<HTMLElement>(null);
+  React.useLayoutEffect(() => {
+    if (ref.current) ref.current.scrollTop = 0;
+  }, [selected?.h3]);
   return (
     <aside
+      ref={ref}
       id="site-inspector"
       aria-label="Site inspector"
-      className="flex w-[360px] shrink-0 flex-col overflow-y-auto border-l border-line bg-panel"
+      className="flex shrink-0 flex-col overflow-y-auto border-l border-line bg-panel"
+      tabIndex={-1}
     >
       {children}
       <div className="h-2 shrink-0" />
@@ -561,9 +669,7 @@ function LensRow({ label, value }: { label: string; value: number | null }) {
   const pct = value === null ? 0 : (value / 10) * 100;
   return (
     <div className="flex items-center gap-2">
-      <span className="w-[76px] shrink-0 text-[11.5px] text-muted">
-        {label}
-      </span>
+      <span className="w-[76px] shrink-0 text-xs text-muted">{label}</span>
       <div className="h-[5px] min-w-0 flex-1 overflow-hidden rounded-full bg-[#1b2631]">
         <div
           className="h-full rounded-full bg-accent/80 transition-[width] duration-200"
@@ -591,8 +697,8 @@ function KeyMetric({
   return (
     <div className="flex items-baseline justify-between gap-3 px-2.5 py-1.5">
       <dt className="min-w-0">
-        <span className="block text-[11.5px] text-muted">{label}</span>
-        <span className="block text-[10px] text-subtle">{note}</span>
+        <span className="block text-xs text-muted">{label}</span>
+        <span className="block text-[11px] text-subtle">{note}</span>
       </dt>
       <dd
         className={`num shrink-0 text-right text-[12.5px] font-semibold ${
@@ -670,7 +776,7 @@ function ToolButton({
         aria-pressed={pressed}
         aria-label={iconOnly ? label : undefined}
         className={cn(
-          "inline-flex h-7 items-center gap-1 rounded-[6px] px-1.5 text-[11px] font-medium transition-colors duration-100",
+          "inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-[6px] px-1 text-xs font-medium transition-colors duration-100",
           "disabled:cursor-not-allowed disabled:opacity-45",
           pressed
             ? "bg-accent-muted text-accent"
@@ -686,8 +792,8 @@ function ToolButton({
 }
 
 function copy(text: string, message: string) {
-  navigator.clipboard
-    .writeText(text)
+  Promise.resolve()
+    .then(() => navigator.clipboard.writeText(text))
     .then(() => toast.success(message, { description: text }))
     .catch(() =>
       toast("Copy failed", {

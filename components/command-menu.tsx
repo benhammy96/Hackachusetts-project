@@ -53,12 +53,14 @@ export function CommandMenu({
   open,
   onOpenChange,
   commands,
+  onInspect,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
   commands: Command[];
+  onInspect: () => void;
 }) {
-  const { index, mw, cooling, lens, select, flyTo, scoreFor } = useAtlas();
+  const { index, mw, cooling, lens, select, scoreFor } = useAtlas();
   const [query, setQuery] = React.useState("");
   const [active, setActive] = React.useState(0);
   const listRef = React.useRef<HTMLDivElement>(null);
@@ -72,22 +74,32 @@ export function CommandMenu({
 
   // Best cell per town, computed only while the menu is open.
   const towns = React.useMemo(() => {
-    if (!open || !index) return [] as { town: string; hex: HexRecord; result: ScoreResult }[];
-    const seen = new Map<string, { town: string; hex: HexRecord; result: ScoreResult }>();
-    for (const row of rankSites(index, { mw, cooling, lens, limit: Number.POSITIVE_INFINITY })) {
+    if (!open || !index)
+      return [] as { town: string; hex: HexRecord; result: ScoreResult }[];
+    const seen = new Map<
+      string,
+      { town: string; hex: HexRecord; result: ScoreResult }
+    >();
+    for (const row of rankSites(index, {
+      mw,
+      cooling,
+      lens,
+      limit: Number.POSITIVE_INFINITY,
+    })) {
       const town = row.hex.town;
-      if (town && !seen.has(town)) seen.set(town, { town, hex: row.hex, result: row.result });
+      if (town && !seen.has(town))
+        seen.set(town, { town, hex: row.hex, result: row.result });
     }
     return [...seen.values()].sort((a, b) => a.town.localeCompare(b.town));
   }, [open, index, mw, cooling, lens]);
 
   const goTo = React.useCallback(
     (hex: HexRecord) => {
-      select(hex.h3);
-      flyTo(hex.lat, hex.lng, 14.5);
+      select(hex.h3, { fly: true });
+      onInspect();
       onOpenChange(false);
     },
-    [select, flyTo, onOpenChange],
+    [select, onInspect, onOpenChange],
   );
 
   const items = React.useMemo<Item[]>(() => {
@@ -108,7 +120,10 @@ export function CommandMenu({
           score:
             r.score === null && !r.excluded
               ? { value: "Not available", color: "var(--color-unknown)" }
-              : { value: r.excluded ? "0.0" : fmtScore(r.score), color: r.band.color },
+              : {
+                  value: r.excluded ? "0.0" : fmtScore(r.score),
+                  color: r.band.color,
+                },
           run: () => goTo(hex),
         });
       }
@@ -120,7 +135,8 @@ export function CommandMenu({
         .filter((t) => t.town.toLowerCase().includes(ql))
         .sort(
           (a, b) =>
-            Number(!a.town.toLowerCase().startsWith(ql)) - Number(!b.town.toLowerCase().startsWith(ql)),
+            Number(!a.town.toLowerCase().startsWith(ql)) -
+            Number(!b.town.toLowerCase().startsWith(ql)),
         )
         .slice(0, 8);
       for (const t of hits) {
@@ -130,7 +146,10 @@ export function CommandMenu({
           label: titleCase(t.town),
           detail: "best cell in town",
           icon: <MapPin size={13} aria-hidden />,
-          score: { value: fmtScore(t.result.score), color: t.result.band.color },
+          score: {
+            value: fmtScore(t.result.score),
+            color: t.result.band.color,
+          },
           run: () => goTo(t.hex),
         });
       }
@@ -191,6 +210,7 @@ export function CommandMenu({
           <div className="flex h-11 shrink-0 items-center gap-2 border-b border-line px-3">
             <Search size={14} aria-hidden className="shrink-0 text-subtle" />
             <input
+              aria-label="Search towns and commands"
               autoFocus
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -199,9 +219,11 @@ export function CommandMenu({
               role="combobox"
               aria-expanded="true"
               aria-controls="command-list"
-              aria-activedescendant={items[active] ? `cmd-${items[active].id}` : undefined}
+              aria-activedescendant={
+                items[active] ? `cmd-${items[active].id}` : undefined
+              }
               aria-autocomplete="list"
-              className="h-8 min-w-0 flex-1 rounded-[6px] bg-transparent px-1 text-[13px] text-fg placeholder:text-subtle"
+              className="h-8 min-w-0 flex-1 rounded-[6px] bg-transparent px-1 text-base lg:text-[13px] text-fg placeholder:text-subtle"
             />
             <Kbd>Esc</Kbd>
           </div>
@@ -215,8 +237,8 @@ export function CommandMenu({
           >
             {items.length === 0 && (
               <p className="px-3 py-6 text-center text-[12px] text-subtle">
-                Nothing matches “{query}”. Town search covers towns with at least one cell that
-                passes the hard screens.
+                Nothing matches “{query}”. Town search covers towns with at
+                least one cell that passes the hard screens.
               </p>
             )}
             {items.map((item, i) => {
@@ -242,27 +264,43 @@ export function CommandMenu({
                       isActive ? "bg-raised text-fg" : "text-muted"
                     } ${item.disabledReason ? "cursor-not-allowed opacity-50" : ""}`}
                   >
-                    {item.icon && <span className="shrink-0 text-subtle">{item.icon}</span>}
+                    {item.icon && (
+                      <span className="shrink-0 text-subtle">{item.icon}</span>
+                    )}
                     <span className="min-w-0 flex-1 truncate">
                       {item.label}
                       {item.detail && (
-                        <span className="ml-2 text-[11px] text-subtle">{item.detail}</span>
+                        <span className="ml-2 text-[11px] text-subtle">
+                          {item.detail}
+                        </span>
                       )}
                       {item.disabledReason && (
-                        <span className="ml-2 text-[11px] text-subtle">{item.disabledReason}</span>
+                        <span className="ml-2 text-[11px] text-subtle">
+                          {item.disabledReason}
+                        </span>
                       )}
                     </span>
                     {item.score && (
-                      <span className="num shrink-0 text-[12px] font-semibold" style={{ color: item.score.color }}>
+                      <span
+                        className="num shrink-0 text-[12px] font-semibold"
+                        style={{ color: item.score.color }}
+                      >
                         {item.score.value}
                         {item.score.value !== "Not available" && (
-                          <span className="text-[10px] font-normal text-subtle"> / 10</span>
+                          <span className="text-[10px] font-normal text-subtle">
+                            {" "}
+                            / 10
+                          </span>
                         )}
                       </span>
                     )}
                     {item.keys && <KeyCombo keys={item.keys} />}
                     {isActive && !item.disabledReason && (
-                      <CornerDownLeft size={12} aria-hidden className="shrink-0 text-subtle" />
+                      <CornerDownLeft
+                        size={12}
+                        aria-hidden
+                        className="shrink-0 text-subtle"
+                      />
                     )}
                   </div>
                 </React.Fragment>

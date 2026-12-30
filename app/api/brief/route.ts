@@ -1,7 +1,7 @@
 /**
  * POST /api/brief — streams a screening brief as text/event-stream.
  *
- * Body: { h3, mw, cooling, lens, lang, audience }
+ * Body: { h3, mw, cooling, lens, lang, audience, costInputs? }
  *
  * The agent may only use figures returned by three tools, all of which run
  * server-side against the same lib/score.ts and hexes.json the score card uses:
@@ -25,7 +25,7 @@ import {
   type LangCode,
 } from "@/lib/brief";
 import { findAlternatives } from "@/lib/alternatives";
-import { defaultScenario, estimate } from "@/lib/economics";
+import { defaultScenario, estimate, readCostInputs } from "@/lib/economics";
 import { eo658Checklist } from "@/lib/eo658";
 import { score } from "@/lib/score";
 import { getServerData } from "@/lib/server-data";
@@ -38,6 +38,13 @@ const COOLINGS: Cooling[] = ["evaporative", "closed_loop", "air"];
 const LENSES: Lens[] = ["resident", "developer"];
 const MWS = [5, 25, 100, 300];
 
+function isCooling(value: unknown): value is Cooling {
+  return COOLINGS.some((option) => value === option);
+}
+function isLens(value: unknown): value is Lens {
+  return LENSES.some((option) => value === option);
+}
+
 interface Body {
   h3?: unknown;
   mw?: unknown;
@@ -45,6 +52,7 @@ interface Body {
   lens?: unknown;
   lang?: unknown;
   audience?: unknown;
+  costInputs?: unknown;
 }
 
 function bad(message: string, status = 400) {
@@ -62,32 +70,43 @@ export async function POST(req: NextRequest) {
     return bad("Body must be JSON");
   }
 
+  if (!body || typeof body !== "object" || Array.isArray(body))
+    return bad("Expected a JSON object");
+  const costInputs =
+    body.costInputs === undefined ? {} : readCostInputs(body.costInputs);
+  if (!costInputs) return bad("Invalid cost scenario");
+  const { mw = 100, cooling = "evaporative", lens = "resident" } = body;
+  if (typeof mw !== "number" || !MWS.includes(mw)) return bad("Invalid demand");
+  if (!isCooling(cooling)) return bad("Invalid cooling design");
+  if (!isLens(lens)) return bad("Invalid scoring lens");
   const h3 = typeof body.h3 === "string" ? body.h3 : null;
-  const mw = typeof body.mw === "number" && MWS.includes(body.mw) ? body.mw : 100;
-  const cooling =
-    typeof body.cooling === "string" && COOLINGS.includes(body.cooling as Cooling)
-      ? (body.cooling as Cooling)
-      : "evaporative";
-  const lens =
-    typeof body.lens === "string" && LENSES.includes(body.lens as Lens)
-      ? (body.lens as Lens)
-      : "resident";
   const lang: LangCode =
     typeof body.lang === "string" && isLang(body.lang) ? body.lang : "en";
-  const audience: Audience = body.audience === "developer" ? "developer" : "community";
+  const audience: Audience =
+    body.audience === "developer" ? "developer" : "community";
 
   if (!h3) return bad("h3 is required");
   if (!/^[0-9a-f]{15,16}$/i.test(h3)) return bad("h3 is not a cell id");
 
   const { index, assumptions } = await getServerData();
   const hex = index.get(h3);
-  if (!hex) return bad("That cell is not in the Massachusetts screening grid", 404);
+  if (!hex)
+    return bad("That cell is not in the Massachusetts screening grid", 404);
 
   /* --------------------------------------------------------------- tools */
   const result = score({ hex, mw, cooling, lens });
   const checklist = eo658Checklist(mw);
-  const alternatives = findAlternatives(index, hex, { mw, cooling, lens, radiusKm: 25, k: 3 });
-  const cost = estimate(defaultScenario(assumptions, mw, cooling === "evaporative"));
+  const alternatives = findAlternatives(index, hex, {
+    mw,
+    cooling,
+    lens,
+    radiusKm: 25,
+    k: 3,
+  });
+  const cost = estimate({
+    ...defaultScenario(assumptions, mw, cooling === "evaporative"),
+    ...costInputs,
+  });
 
   const ctx: BriefContext = {
     hex,
@@ -135,7 +154,11 @@ export async function POST(req: NextRequest) {
       })),
       modelled_annual_electricity_usd: Math.round(cost.annualElectricityUsd),
       modelled_annual_tco2e: Math.round(cost.annualTco2e),
-      electricity_price_source: assumptions.electricity_price.source,
+      cost_inputs: cost.scenario,
+      electricity_price_source:
+        cost.scenario.priceUsdPerKwh === assumptions.electricity_price.value
+          ? assumptions.electricity_price.source
+          : "User scenario",
     },
     get_eo658_checklist: checklist,
     find_alternatives: ctx.alternatives,
@@ -144,9 +167,14 @@ export async function POST(req: NextRequest) {
   const fallback = composeBrief(ctx, lang, audience);
 
   const encoder = new TextEncoder();
+  let cancelled = false;
   const stream = new ReadableStream<Uint8Array>({
+    cancel() {
+      cancelled = true;
+    },
     async start(controller) {
       const send = (event: string, data: unknown) => {
+        if (cancelled) return;
         controller.enqueue(
           encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`),
         );
@@ -159,15 +187,17 @@ export async function POST(req: NextRequest) {
           audience,
           (chunk) => send("delta", chunk),
         );
+        if (cancelled) return;
         if (used === "bedrock") {
           send("meta", { source: "bedrock", grounded: true });
           send("done", {});
           controller.close();
           return;
         }
-      } catch (e) {
+      } catch {
         send("notice", {
-          message: e instanceof Error ? e.message : "Model unavailable",
+          message:
+            "The model is unavailable. Showing the brief from the local scoring engine.",
         });
       }
 
@@ -175,10 +205,12 @@ export async function POST(req: NextRequest) {
       // panel renders progressively like the model path does.
       send("meta", { source: "offline", grounded: true });
       const words = fallback.split(/(\s+)/);
-      for (let i = 0; i < words.length; i += 6) {
-        send("delta", words.slice(i, i + 6).join(""));
+      for (let i = 0; i < words.length; i += 24) {
+        if (cancelled) return;
+        send("delta", words.slice(i, i + 24).join(""));
         await new Promise((r) => setTimeout(r, 8));
       }
+      if (cancelled) return;
       send("done", {});
       controller.close();
     },
@@ -209,9 +241,8 @@ async function streamFromBedrock(
   const region = process.env.AWS_REGION ?? process.env.AWS_DEFAULT_REGION;
   if (!modelId || !region) return "skip";
 
-  const { BedrockRuntimeClient, ConverseStreamCommand } = await import(
-    "@aws-sdk/client-bedrock-runtime"
-  );
+  const { BedrockRuntimeClient, ConverseStreamCommand } =
+    await import("@aws-sdk/client-bedrock-runtime");
   const client = new BedrockRuntimeClient({ region });
 
   const command = new ConverseStreamCommand({

@@ -2,12 +2,12 @@
 
 import * as React from "react";
 import * as Slider from "@radix-ui/react-slider";
-import { Bar as RBar, BarChart, Cell, ResponsiveContainer, XAxis, YAxis } from "recharts";
+
 import { ExternalLink } from "lucide-react";
 import { useAtlas } from "./atlas-provider";
 import { Separator, StatusTag } from "./ui/primitives";
 import { InfoDot } from "./ui/info";
-import { estimate, sensitivity } from "@/lib/economics";
+import { COST_LIMITS, estimate, sensitivity } from "@/lib/economics";
 import { fmtMwh, fmtTonnes, fmtUsd, fmtUsdPerKwh } from "@/lib/format";
 
 /**
@@ -16,7 +16,14 @@ import { fmtMwh, fmtTonnes, fmtUsd, fmtUsdPerKwh } from "@/lib/format";
  * assumption (UI_DESIGN.md section 12).
  */
 export function CostEstimate() {
-  const { assumptions, scenario, setScenarioOverride, mw, cooling } = useAtlas();
+  const {
+    assumptions,
+    scenario,
+    setScenarioOverride,
+    resetScenario,
+    mw,
+    cooling,
+  } = useAtlas();
   if (!assumptions || !scenario) return null;
 
   const band = sensitivity(scenario, assumptions);
@@ -33,7 +40,7 @@ export function CostEstimate() {
   return (
     <div className="space-y-3">
       <div className="flex items-baseline justify-between">
-        <h4 className="eyebrow">Modelled operating scenario</h4>
+        <h4 className="eyebrow">Operating scenario</h4>
         <StatusTag status="modeled" />
       </div>
 
@@ -43,7 +50,11 @@ export function CostEstimate() {
           value={fmtUsd(central.annualElectricityUsd)}
           sub={`${fmtUsd(band.low.annualElectricityUsd)} – ${fmtUsd(band.high.annualElectricityUsd)}`}
         />
-        <Metric label="Facility energy" value={fmtMwh(central.annualFacilityMwh)} sub={`at PUE ${scenario.pue.toFixed(2)}`} />
+        <Metric
+          label="Facility energy"
+          value={fmtMwh(central.annualFacilityMwh)}
+          sub={`at PUE ${scenario.pue.toFixed(2)}`}
+        />
         <Metric
           label="Location-based CO2e"
           value={fmtTonnes(central.annualTco2e)}
@@ -64,28 +75,24 @@ export function CostEstimate() {
         />
       </dl>
 
-      <div className="h-[86px]">
-        <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={chartData} margin={{ top: 4, right: 6, bottom: 0, left: 0 }} layout="vertical">
-            <XAxis type="number" hide />
-            <YAxis
-              type="category"
-              dataKey="name"
-              width={50}
-              axisLine={false}
-              tickLine={false}
-              tick={{ fill: "#657684", fontSize: 10 }}
-            />
-            <RBar dataKey="usd" radius={[0, 2, 2, 0]} barSize={14} isAnimationActive={false}>
-              {chartData.map((d) => (
-                <Cell key={d.name} fill={d.name === "Central" ? "#56C9D5" : "#2E4450"} />
-              ))}
-            </RBar>
-          </BarChart>
-        </ResponsiveContainer>
+      <div className="space-y-1.5">
+        {chartData.map(({ name, usd }) => (
+          <div className="flex items-center gap-2 text-xs" key={name}>
+            <span className="w-12 text-muted">{name}</span>
+            <div className="flex-1">
+              <div
+                className={`h-2 rounded-sm ${name === "Central" ? "bg-accent" : "bg-subtle/50"}`}
+                style={{
+                  width: `${(100 * usd) / Math.max(...chartData.map((d) => d.usd))}%`,
+                }}
+              />
+            </div>
+            <span className="num w-16 text-right">{fmtUsd(usd)}</span>
+          </div>
+        ))}
         <p className="text-[10px] text-subtle">
-          Annual electricity spend, USD. Range spans PUE {band.pueRange[0]}–{band.pueRange[1]} and
-          price ±20%.
+          Annual electricity spend, USD. Range spans PUE {band.pueRange[0]}–
+          {band.pueRange[1]} and price ±20%.
         </p>
       </div>
 
@@ -95,50 +102,54 @@ export function CostEstimate() {
         <ScenarioSlider
           label="PUE"
           value={scenario.pue}
-          min={1.05}
-          max={1.8}
-          step={0.01}
+          {...COST_LIMITS.pue}
           format={(v) => v.toFixed(2)}
           onChange={(pue) => setScenarioOverride({ pue })}
         />
         <ScenarioSlider
           label="Price"
           value={scenario.priceUsdPerKwh}
-          min={0.05}
-          max={0.4}
-          step={0.005}
+          {...COST_LIMITS.priceUsdPerKwh}
           format={(v) => fmtUsdPerKwh(v)}
           onChange={(priceUsdPerKwh) => setScenarioOverride({ priceUsdPerKwh })}
         />
         <ScenarioSlider
           label="Hours/yr"
           value={scenario.hours}
-          min={4000}
-          max={8760}
-          step={120}
+          {...COST_LIMITS.hours}
           format={(v) => v.toLocaleString("en-US")}
           onChange={(hours) => setScenarioOverride({ hours })}
         />
       </div>
+
+      <button
+        onClick={resetScenario}
+        className="text-xs font-medium text-accent hover:underline"
+      >
+        Reset cost inputs
+      </button>
 
       <div className="rounded-[6px] border border-line bg-raised/50 p-2">
         <div className="mb-1 flex items-center gap-1.5">
           <span className="eyebrow">Assumptions behind these figures</span>
           <InfoDot
             content={
-              <>Changing a scenario input changes the derived figures above. It never changes a
-              measured value in the evidence table.</>
+              <>
+                Changing a scenario input changes the derived figures above. It
+                never changes a measured value in the evidence table.
+              </>
             }
           />
         </div>
         <ul className="space-y-1 text-[10.5px] leading-snug text-subtle">
           <li>
-            <span className="text-muted">IT load</span> {mw} MW, treated as IT load rather than
-            total site demand, for {scenario.hours.toLocaleString("en-US")} h/yr.
+            <span className="text-muted">IT load</span> {mw} MW, treated as IT
+            load rather than total site demand, for{" "}
+            {scenario.hours.toLocaleString("en-US")} h/yr.
           </li>
           <li>
-            <span className="text-muted">Price</span> {fmtUsdPerKwh(price.value)} —{" "}
-            {price.label}
+            <span className="text-muted">Price</span>{" "}
+            {fmtUsdPerKwh(price.value)} — {price.label}
             {price.period ? `, ${price.period}` : ""}.{" "}
             <a
               href={price.source_url}
@@ -166,8 +177,9 @@ export function CostEstimate() {
           <li className="text-warn/80">{carbon.caveat}</li>
           <li>
             Build cost of {fmtUsd(estimate(scenario).constructionUsd)} at{" "}
-            {fmtUsd(scenario.constructionUsdPerMw)}/MW is an illustrative placeholder for
-            comparing sites, not a project estimate. Land and interconnection are excluded.
+            {fmtUsd(scenario.constructionUsdPerMw)}/MW is an illustrative
+            placeholder for comparing sites, not a project estimate. Land and
+            interconnection are excluded.
           </li>
         </ul>
       </div>
@@ -175,12 +187,20 @@ export function CostEstimate() {
   );
 }
 
-function Metric({ label, value, sub }: { label: string; value: string; sub?: string }) {
+function Metric({
+  label,
+  value,
+  sub,
+}: {
+  label: string;
+  value: string;
+  sub?: string;
+}) {
   return (
     <div className="rounded-[6px] border border-line bg-raised/40 px-2 py-1.5">
-      <dt className="eyebrow truncate">{label}</dt>
+      <dt className="eyebrow">{label}</dt>
       <dd className="num mt-0.5 text-[14px] font-semibold text-fg">{value}</dd>
-      {sub && <dd className="truncate text-[10px] text-subtle">{sub}</dd>}
+      {sub && <dd className="text-[11px] text-subtle">{sub}</dd>}
     </div>
   );
 }
@@ -211,15 +231,17 @@ function ScenarioSlider({
         max={max}
         step={step}
         onValueChange={([v]) => onChange(v)}
-        aria-label={label}
-        className="relative flex h-4 min-w-0 flex-1 touch-none items-center"
+        className="relative flex h-8 min-w-0 flex-1 touch-none items-center"
       >
         <Slider.Track className="relative h-[3px] w-full grow rounded-full bg-[#1b2631]">
           <Slider.Range className="absolute h-full rounded-full bg-accent/70" />
         </Slider.Track>
-        <Slider.Thumb className="block h-3 w-3 rounded-full border border-accent bg-panel focus-visible:outline-2 focus-visible:outline-accent" />
+        <Slider.Thumb
+          aria-label={label}
+          className="block size-4 rounded-full border border-accent bg-panel focus-visible:outline-2 focus-visible:outline-accent"
+        />
       </Slider.Root>
-      <span className="num w-[60px] shrink-0 text-right text-[11px] text-fg">
+      <span className="num w-[78px] shrink-0 text-right text-[11px] text-fg">
         {format(value)}
       </span>
     </div>

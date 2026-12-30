@@ -30,18 +30,9 @@ export interface ExplorerFilters {
   maxGridKm: number | null;
 }
 
-export interface CameraTarget {
-  lat: number;
-  lng: number;
-  zoom?: number;
-  /** Only set when a request must also level or rotate the camera. */
-  pitch?: number;
-  bearing?: number;
-  nonce: number;
-}
-
-/** The statewide view the opening fly-in settles on. */
-export const STATE_VIEW = { lat: 42.25, lng: -71.4, zoom: 7.9 } as const;
+export type CameraTarget =
+  | { statewide: true }
+  | { statewide: false; lat: number; lng: number; zoom: number };
 
 interface AtlasState {
   /* data */
@@ -74,12 +65,6 @@ interface AtlasState {
   layers: LayerToggles;
   setLayer: (k: keyof LayerToggles, v: boolean) => void;
   camera: CameraTarget | null;
-  flyTo: (
-    lat: number,
-    lng: number,
-    zoom?: number,
-    view?: { pitch?: number; bearing?: number },
-  ) => void;
   /** Clear the selection, leave 3D and return to the statewide plan view. */
   resetView: () => void;
 
@@ -90,6 +75,7 @@ interface AtlasState {
   /* cost scenario */
   scenario: Scenario | null;
   setScenarioOverride: (patch: Partial<Scenario>) => void;
+  resetScenario: () => void;
 
   scoreFor: (hex: HexRecord) => ScoreResult;
 }
@@ -118,14 +104,11 @@ export function AtlasProvider({ children }: { children: React.ReactNode }) {
   const [selectedId, setSelectedId] = React.useState<string | null>(null);
   const [pinned, setPinned] = React.useState<string[]>([]);
   const [camera, setCamera] = React.useState<CameraTarget | null>(null);
-  const nonce = React.useRef(0);
 
   const [layers, setLayers] = React.useState<LayerToggles>({
     hexes: true,
     extrude: false,
     mode3d: false,
-    // No UI toggle any more; the transmission overlay stays off. The grid-access
-    // arc to the nearest qualifying line is driven separately by the selection.
     transmission: false,
     ej: false,
     protected: false,
@@ -163,29 +146,27 @@ export function AtlasProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const flyTo = React.useCallback(
-    (lat: number, lng: number, zoom?: number, view?: { pitch?: number; bearing?: number }) => {
-      nonce.current += 1;
-      setCamera({ lat, lng, zoom, ...view, nonce: nonce.current });
-    },
-    [],
-  );
-
   const resetView = React.useCallback(() => {
     setSelectedId(null);
     setLayers((s) => ({ ...s, mode3d: false }));
-    flyTo(STATE_VIEW.lat, STATE_VIEW.lng, STATE_VIEW.zoom, { pitch: 0, bearing: 0 });
-  }, [flyTo]);
+    setCamera({ statewide: true });
+  }, []);
 
   const select = React.useCallback(
     (h3: string | null, opts?: { fly?: boolean }) => {
       setSelectedId(h3);
       if (h3 && opts?.fly && index) {
         const hex = index.get(h3);
-        if (hex) flyTo(hex.lat, hex.lng, 14.5);
+        if (hex)
+          setCamera({
+            statewide: false,
+            lat: hex.lat,
+            lng: hex.lng,
+            zoom: 12.2,
+          });
       }
     },
-    [index, flyTo],
+    [index],
   );
 
   const selectAt = React.useCallback(
@@ -252,7 +233,6 @@ export function AtlasProvider({ children }: { children: React.ReactNode }) {
       [],
     ),
     camera,
-    flyTo,
     resetView,
     filters,
     setFilters: React.useCallback(
@@ -260,6 +240,7 @@ export function AtlasProvider({ children }: { children: React.ReactNode }) {
       [],
     ),
     scenario,
+    resetScenario: () => setOverride({}),
     setScenarioOverride: React.useCallback(
       (patch) => setOverride((o) => ({ ...o, ...patch })),
       [],

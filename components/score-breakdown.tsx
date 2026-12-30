@@ -68,7 +68,7 @@ export function FactorRow({ factor: f }: { factor: FactorResult }) {
           className={`shrink-0 text-subtle transition-transform duration-100 ${open ? "rotate-90" : ""}`}
         />
         <span
-          className={`w-[112px] shrink-0 truncate text-[12px] ${missing ? "text-subtle" : "text-fg"}`}
+          className={`w-[148px] shrink-0 text-[12px] ${missing ? "text-subtle" : "text-fg"}`}
         >
           {f.label}
         </span>
@@ -85,7 +85,7 @@ export function FactorRow({ factor: f }: { factor: FactorResult }) {
         >
           {missing ? "n/a" : (f.value as number).toFixed(2)}
         </span>
-        <span className="num w-[26px] shrink-0 text-right text-[10px] text-subtle">
+        <span className="num w-[26px] shrink-0 text-right text-[11px] text-subtle">
           ×{f.weight}
         </span>
       </button>

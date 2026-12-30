@@ -6,7 +6,9 @@ import { Copy, Loader2, RefreshCw, X } from "lucide-react";
 import { toast } from "sonner";
 import { useAtlas } from "./atlas-provider";
 import { Button } from "./ui/primitives";
-import type { Audience } from "@/lib/brief";
+import { findAlternatives } from "@/lib/alternatives";
+import { estimate, readCostInputs } from "@/lib/economics";
+import { composeBrief, type Audience } from "@/lib/brief";
 import { Markdown } from "./markdown";
 
 export function BriefPanel({
@@ -16,51 +18,20 @@ export function BriefPanel({
   open: boolean;
   onOpenChange: (v: boolean) => void;
 }) {
-  const { selected, mw, cooling, lens } = useAtlas();
+  const { selected, selectedScore, scenario, index, mw, cooling, lens } =
+    useAtlas();
   const lang = "en" as const;
   const [audience, setAudience] = React.useState<Audience>("community");
   const [text, setText] = React.useState("");
-  const [, setSource] = React.useState<"bedrock" | "offline" | "cache" | null>(
+  const [source, setSource] = React.useState<"bedrock" | "offline" | null>(
     null,
   );
   const [notice, setNotice] = React.useState<string | null>(null);
   const [streaming, setStreaming] = React.useState(false);
   const abort = React.useRef<AbortController | null>(null);
 
-  /**
-   * Last resort if the API route itself is unreachable: the pre-rendered briefs
-   * for the calibration sites, shipped as a static file (ATLAS.md 6.3).
-   */
-  const loadFromCache = React.useCallback(
-    async (h3: string): Promise<boolean> => {
-      try {
-        const res = await fetch("/data/briefs-cache.json");
-        if (!res.ok) return false;
-        const cache = (await res.json()) as {
-          settings: { mw: number; cooling: string; lens: string };
-          briefs: Record<string, string>;
-        };
-        const hit = cache.briefs[`${h3}|${lang}|${audience}`];
-        if (!hit) return false;
-        setText(hit);
-        setSource("cache");
-        const s = cache.settings;
-        if (s.mw !== mw || s.cooling !== cooling || s.lens !== lens) {
-          setNotice(
-            `Showing a cached brief written for ${s.mw} MW, ${s.cooling.replace("_", " ")}, ` +
-              `${s.lens} lens. It does not reflect your current settings.`,
-          );
-        }
-        return true;
-      } catch {
-        return false;
-      }
-    },
-    [lang, audience, mw, cooling, lens],
-  );
-
   const generate = React.useCallback(async () => {
-    if (!selected) return;
+    if (!selected || !selectedScore || !index || !scenario) return;
     abort.current?.abort();
     const ac = new AbortController();
     abort.current = ac;
@@ -79,6 +50,7 @@ export function BriefPanel({
           lens,
           lang,
           audience,
+          costInputs: readCostInputs(scenario),
         }),
         signal: ac.signal,
       });
@@ -89,8 +61,10 @@ export function BriefPanel({
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
       let buffer = "";
+      let complete = false;
       for (;;) {
         const { done, value } = await reader.read();
+        if (ac.signal.aborted) return;
         if (done) break;
         buffer += decoder.decode(value, { stream: true });
         const frames = buffer.split("\n\n");
@@ -108,28 +82,66 @@ export function BriefPanel({
           if (ev === "delta" && typeof data === "string") {
             setText((t) => t + data);
           } else if (ev === "meta") {
-            setSource((data as { source: "bedrock" | "offline" }).source);
+            const mode = (data as { source: "bedrock" | "offline" }).source;
+            // A failed model may have streamed a partial answer already.
+            if (mode === "offline") setText("");
+            setSource(mode);
+          } else if (ev === "done") {
+            complete = true;
           } else if (ev === "notice") {
             setNotice((data as { message: string }).message);
           }
         }
       }
-    } catch (e) {
-      if ((e as Error).name === "AbortError") return;
-      const served = await loadFromCache(selected.h3);
-      if (!served) {
-        toast.error("Could not generate the brief", {
-          description: e instanceof Error ? e.message : String(e),
-        });
-      }
+      if (!complete) throw new Error("Incomplete brief");
+    } catch {
+      if (ac.signal.aborted) return;
+      // The screen already has all the evidence. Recompose for this exact
+      // scenario even when the API drops midstream or the user goes offline.
+      const alternatives = findAlternatives(index, selected, {
+        mw,
+        cooling,
+        lens,
+      });
+      setText(
+        composeBrief(
+          {
+            hex: selected,
+            result: selectedScore,
+            alternatives: alternatives.map((a) => ({
+              town: a.hex.town,
+              score: a.result.score ?? 0,
+              distanceKm: a.distanceKm,
+              reason: a.reason,
+            })),
+            annualElectricityUsd: estimate(scenario).annualElectricityUsd,
+          },
+          lang,
+          audience,
+        ),
+      );
+      setSource("offline");
+      setNotice(
+        "The brief service is unavailable. This report uses the data already loaded in Atlas.",
+      );
     } finally {
-      setStreaming(false);
+      if (!ac.signal.aborted) setStreaming(false);
     }
-  }, [selected, mw, cooling, lens, lang, audience, loadFromCache]);
+  }, [
+    selected,
+    selectedScore,
+    scenario,
+    index,
+    mw,
+    cooling,
+    lens,
+    lang,
+    audience,
+  ]);
 
   React.useEffect(() => {
     if (open) void generate();
-    else abort.current?.abort();
+    return () => abort.current?.abort();
   }, [open, generate]);
 
   return (
@@ -148,10 +160,17 @@ export function BriefPanel({
                     ? "Developer screening report"
                     : "Town-meeting brief"}
                 </Dialog.Title>
-                <p id="brief-desc" className="mt-0.5 text-[11px] text-subtle">
-                  Every figure comes from the score engine. The writer cannot
-                  add numbers of its own.
-                </p>
+                <Dialog.Description
+                  id="brief-desc"
+                  className="mt-0.5 text-[11px] text-subtle"
+                >
+                  {mw} MW ·{" "}
+                  {source === "bedrock"
+                    ? "Amazon Bedrock"
+                    : source === "offline"
+                      ? "Atlas scoring engine"
+                      : "Preparing report…"}
+                </Dialog.Description>
               </div>
               <Dialog.Close asChild>
                 <Button
@@ -202,11 +221,17 @@ export function BriefPanel({
             <div className="ml-auto flex gap-1.5">
               <Button
                 size="sm"
-                onClick={() => {
-                  void navigator.clipboard.writeText(text);
-                  toast.success("Brief copied");
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(text);
+                    toast.success("Brief copied");
+                  } catch {
+                    toast.error(
+                      "Clipboard unavailable. Select the text to copy it manually.",
+                    );
+                  }
                 }}
-                disabled={!text}
+                disabled={!text || streaming}
               >
                 <Copy size={12} aria-hidden />
                 Copy

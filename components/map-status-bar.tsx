@@ -1,30 +1,12 @@
 "use client";
 
-import * as React from "react";
+import { Crosshair, MapPin } from "lucide-react";
 import { useAtlas } from "./atlas-provider";
-import { Kbd, StatusTag } from "./ui/primitives";
-import { fmtScore } from "@/lib/format";
+import { fmtScore, titleCase } from "@/lib/format";
 import type { HexRecord } from "@/lib/types";
 
 export type MapViewMode = "2d" | "3d" | "3d-offline";
 
-const VIEW_LABEL: Record<MapViewMode, string> = {
-  "2d": "2D plan",
-  "3d": "3D streets",
-  "3d-offline": "3D · offline basemap",
-};
-
-function fmtCoord(lat: number, lng: number): string {
-  return `${Math.abs(lat).toFixed(4)}° ${lat >= 0 ? "N" : "S"}, ${Math.abs(lng).toFixed(4)}° ${
-    lng >= 0 ? "E" : "W"
-  }`;
-}
-
-/**
- * The instrument readout under the map: view mode, cursor position, the cell
- * under the cursor, and the camera. Read-only, so it is a status region rather
- * than a toolbar, and it is not announced on every mouse move.
- */
 export function MapStatusBar({
   mode,
   cursor,
@@ -41,65 +23,58 @@ export function MapStatusBar({
   bearing: number;
 }) {
   const { scoreFor } = useAtlas();
-  const r = hoverHex ? scoreFor(hoverHex) : null;
-
+  const result = hoverHex ? scoreFor(hoverHex) : null;
   return (
     <div
       role="status"
       aria-live="off"
       aria-label="Map status"
-      className="flex h-6 shrink-0 items-stretch border-t border-line bg-panel text-[10.5px] text-subtle"
+      className="flex h-9 shrink-0 items-center gap-3 border-t border-line bg-panel px-4 text-xs text-muted"
     >
-      <Cell className={mode === "3d-offline" ? "text-warn" : "text-muted"}>
-        {VIEW_LABEL[mode]}
-      </Cell>
-      <Cell className="num w-[176px]">
-        {cursor ? fmtCoord(cursor.lat, cursor.lng) : "Cursor off map"}
-      </Cell>
-      <Cell className="num min-w-0 flex-1">
-        {hoverHex && r ? (
-          <span className="truncate">
-            Screening cell
-            <span className="ml-2" style={{ color: r.band.color }}>
-              {r.excluded ? "0.0 / 10 fatal flaw" : `${fmtScore(r.score)} / 10`}
-            </span>
-            <StatusTag status="modeled" className="ml-2 text-[10px]" />
+      {hoverHex && result ? (
+        <>
+          <Crosshair size={14} className="shrink-0 text-accent" />
+          <span className="truncate">{titleCase(hoverHex.town)}</span>
+          <span
+            className="shrink-0 font-medium"
+            style={{ color: result.band.color }}
+          >
+            {result.excluded ? "Fatal flaw" : `${fmtScore(result.score)} / 10`}
           </span>
-        ) : (
-          <span className="truncate">No cell under cursor</span>
+        </>
+      ) : (
+        <>
+          <MapPin size={14} className="shrink-0 text-accent" />
+          <span className="truncate">
+            {mode === "3d-offline" ? (
+              "Offline basemap"
+            ) : cursor ? (
+              "Outside screening grid"
+            ) : (
+              <>
+                <span className="hidden lg:inline">
+                  Select a cell to inspect its score
+                </span>
+                <span className="lg:hidden">Tap a site to see its score</span>
+              </>
+            )}
+          </span>
+        </>
+      )}
+      <div className="num ml-auto flex shrink-0 items-center gap-4 text-[11px] text-subtle">
+        {cursor && (
+          <span className="hidden lg:inline">
+            {cursor.lat.toFixed(4)}°, {cursor.lng.toFixed(4)}°
+          </span>
         )}
-      </Cell>
-      <Cell className="num">
-        z {zoom.toFixed(1)} · pitch {Math.round(pitch)}° · bearing{" "}
-        {Math.round(((bearing % 360) + 360) % 360)}°
-      </Cell>
-      <div className="hidden shrink-0 items-center gap-2 px-2 2xl:flex">
-        <span className="flex items-center gap-1">
-          <Kbd>mod</Kbd>
-          <Kbd>K</Kbd>
-          <span>commands</span>
-        </span>
-        <span className="flex items-center gap-1">
-          <Kbd>?</Kbd>
-          <span>shortcuts</span>
-        </span>
+        <span>Zoom {zoom.toFixed(1)}</span>
+        {mode !== "2d" && (
+          <span className="hidden lg:inline">
+            Pitch {Math.round(pitch)}° · Bearing{" "}
+            {Math.round((bearing + 360) % 360)}°
+          </span>
+        )}
       </div>
-    </div>
-  );
-}
-
-function Cell({
-  children,
-  className = "",
-}: {
-  children: React.ReactNode;
-  className?: string;
-}) {
-  return (
-    <div
-      className={`flex shrink-0 items-center border-r border-line px-2 ${className}`}
-    >
-      {children}
     </div>
   );
 }

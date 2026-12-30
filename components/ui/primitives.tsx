@@ -16,20 +16,25 @@ export const Button = React.forwardRef<
     variant?: ButtonVariant;
     size?: "sm" | "md";
   }
->(function Button({ className, variant = "default", size = "md", ...props }, ref) {
+>(function Button(
+  { className, variant = "default", size = "md", ...props },
+  ref,
+) {
   return (
     <button
       ref={ref}
       className={cn(
         "inline-flex items-center justify-center gap-1.5 rounded-[6px] border font-medium",
         "transition-colors duration-100 disabled:cursor-not-allowed disabled:opacity-45",
-        size === "sm" ? "h-7 px-2 text-[11px]" : "h-8 px-3 text-[12px]",
+        size === "sm" ? "h-8 px-2 text-xs" : "h-9 px-3 text-[13px]",
         variant === "primary" &&
-          "border-accent/60 bg-accent-muted text-accent hover:bg-accent/20",
+          "border-accent bg-accent text-bg hover:bg-[#84e9d8]",
         variant === "default" &&
           "border-line bg-raised text-fg hover:border-subtle hover:bg-[#1d2a36]",
-        variant === "ghost" && "border-transparent bg-transparent text-muted hover:bg-raised hover:text-fg",
-        variant === "danger" && "border-bad/50 bg-bad/10 text-bad hover:bg-bad/20",
+        variant === "ghost" &&
+          "border-transparent bg-transparent text-muted hover:bg-raised hover:text-fg",
+        variant === "danger" &&
+          "border-bad/50 bg-bad/10 text-bad hover:bg-bad/20",
         className,
       )}
       {...props}
@@ -63,7 +68,7 @@ export function SegmentedControl<T extends string | number>({
       role="radiogroup"
       aria-label={label}
       className={cn(
-        "inline-flex h-8 items-center rounded-[6px] border border-line bg-panel p-0.5",
+        "inline-flex h-9 items-center rounded-lg border border-line bg-bg/60 p-[3px]",
         className,
       )}
     >
@@ -73,11 +78,30 @@ export function SegmentedControl<T extends string | number>({
           <button
             key={String(o.value)}
             role="radio"
+            tabIndex={active ? 0 : -1}
+            onKeyDown={(e) => {
+              const step = {
+                ArrowLeft: -1,
+                ArrowUp: -1,
+                ArrowRight: 1,
+                ArrowDown: 1,
+              }[e.key];
+              if (!step) return;
+              e.preventDefault();
+              const next =
+                (options.indexOf(o) + step + options.length) % options.length;
+              onChange(options[next].value);
+              (
+                e.currentTarget.parentElement?.children[
+                  next
+                ] as HTMLButtonElement
+              )?.focus();
+            }}
             aria-checked={active}
             title={o.hint}
             onClick={() => onChange(o.value)}
             className={cn(
-              "h-7 whitespace-nowrap rounded-[4px] px-2.5 text-[12px] font-medium transition-colors duration-100",
+              "h-full whitespace-nowrap rounded-[5px] px-2.5 text-[13px] font-medium transition-colors duration-100",
               active
                 ? "bg-accent-muted text-accent"
                 : "text-muted hover:bg-raised hover:text-fg",
@@ -113,8 +137,8 @@ export function Select<T extends string>({
         value={value}
         onChange={(e) => onChange(e.target.value as T)}
         className={cn(
-          "h-8 appearance-none rounded-[6px] border border-line bg-panel pl-2.5 pr-7",
-          "text-[12px] text-fg transition-colors hover:border-subtle",
+          "h-9 appearance-none rounded-lg border border-line bg-raised pl-2.5 pr-7",
+          "text-[13px] text-fg transition-colors hover:border-subtle",
         )}
       >
         {options.map((o) => (
@@ -128,7 +152,12 @@ export function Select<T extends string>({
         viewBox="0 0 12 12"
         className="pointer-events-none absolute right-2 h-3 w-3 text-subtle"
       >
-        <path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.4" />
+        <path
+          d="M2.5 4.5 6 8l3.5-3.5"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.4"
+        />
       </svg>
     </label>
   );
@@ -136,10 +165,17 @@ export function Select<T extends string>({
 
 /* ------------------------------------------------------------- StatusTag */
 
-export type Status = "verified" | "modeled" | "proxy" | "unavailable" | "assumption";
+export type Status =
+  "verified" | "modeled" | "proxy" | "unavailable" | "assumption";
 
 /** Small textual status marker. Deliberately not a colourful badge. */
-export function StatusTag({ status, className }: { status: Status; className?: string }) {
+export function StatusTag({
+  status,
+  className,
+}: {
+  status: Status;
+  className?: string;
+}) {
   const tone =
     status === "verified"
       ? "text-ok/90"
@@ -149,7 +185,10 @@ export function StatusTag({ status, className }: { status: Status; className?: s
           ? "text-warn/90"
           : "text-muted";
   return (
-    <span className={cn("eyebrow shrink-0", tone, className)} title={describeStatus(status)}>
+    <span
+      className={cn("eyebrow shrink-0", tone, className)}
+      title={describeStatus(status)}
+    >
       {STATUS_LABEL[status] ?? status}
     </span>
   );
@@ -186,13 +225,19 @@ export function Bar({
   const pct = value === null ? 0 : Math.max(0, Math.min(1, value / max)) * 100;
   return (
     <div
-      className={cn("h-1.5 w-full overflow-hidden rounded-full bg-[#1b2631]", className)}
+      className={cn(
+        "h-1.5 w-full overflow-hidden rounded-full bg-[#1b2631]",
+        className,
+      )}
       role="presentation"
     >
       {value !== null && (
         <div
           className="h-full rounded-full transition-[width] duration-200"
-          style={{ width: `${pct}%`, background: color ?? "var(--color-accent)" }}
+          style={{
+            width: `${pct}%`,
+            background: color ?? "var(--color-accent)",
+          }}
         />
       )}
     </div>
@@ -240,7 +285,9 @@ export function Toggle({
         disabled={disabled}
         className={cn(
           "relative h-[14px] w-[26px] shrink-0 rounded-full border transition-colors duration-100",
-          checked ? "border-accent/70 bg-accent/35" : "border-line bg-[#1b2631]",
+          checked
+            ? "border-accent/70 bg-accent/35"
+            : "border-line bg-[#1b2631]",
         )}
       >
         <RSwitch.Thumb
@@ -257,7 +304,9 @@ export function Toggle({
           style={{ background: swatch }}
         />
       )}
-      <span className="min-w-0 flex-1 truncate text-[12px] text-fg">{label}</span>
+      <span className="min-w-0 flex-1 truncate text-[12px] text-fg">
+        {label}
+      </span>
       {detail && <span className="eyebrow shrink-0">{detail}</span>}
     </label>
   );
@@ -266,7 +315,13 @@ export function Toggle({
 /* -------------------------------------------------------------------- Kbd */
 
 /** A keyboard key, for shortcut hints. `mod` renders as ⌘ on Apple, Ctrl elsewhere. */
-export function Kbd({ children, className }: { children: React.ReactNode; className?: string }) {
+export function Kbd({
+  children,
+  className,
+}: {
+  children: React.ReactNode;
+  className?: string;
+}) {
   const mod = useModKey();
   return (
     <kbd
@@ -281,7 +336,13 @@ export function Kbd({ children, className }: { children: React.ReactNode; classN
   );
 }
 
-export function KeyCombo({ keys, className }: { keys: string[]; className?: string }) {
+export function KeyCombo({
+  keys,
+  className,
+}: {
+  keys: string[];
+  className?: string;
+}) {
   return (
     <span className={cn("inline-flex items-center gap-0.5", className)}>
       {keys.map((k) => (
@@ -295,7 +356,8 @@ export function KeyCombo({ keys, className }: { keys: string[]; className?: stri
 export function useModKey(): string {
   const [mod, setMod] = React.useState("⌘");
   React.useEffect(() => {
-    if (!/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)) setMod("Ctrl");
+    if (!/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent))
+      setMod("Ctrl");
   }, []);
   return mod;
 }
@@ -332,7 +394,11 @@ export function Flag({
 
 /** Reserves space rather than changing layout (UI_DESIGN.md section 3). */
 export function Skeleton({ className }: { className?: string }) {
-  return <div className={cn("animate-pulse rounded-[4px] bg-[#1b2631]", className)} />;
+  return (
+    <div
+      className={cn("animate-pulse rounded-[4px] bg-[#1b2631]", className)}
+    />
+  );
 }
 
 /* ------------------------------------------------------------ EmptyState */
@@ -347,7 +413,9 @@ export function EmptyState({
   return (
     <div className="px-4 py-6">
       <p className="text-[13px] font-semibold text-fg">{title}</p>
-      {children && <div className="mt-2 space-y-2 text-[12px] text-muted">{children}</div>}
+      {children && (
+        <div className="mt-2 space-y-2 text-[12px] text-muted">{children}</div>
+      )}
     </div>
   );
 }

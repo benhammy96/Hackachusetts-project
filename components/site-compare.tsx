@@ -12,7 +12,7 @@ import {
   LENS_LABEL,
   presetFor,
 } from "@/lib/weights";
-import { defaultScenario, estimate } from "@/lib/economics";
+import { estimate } from "@/lib/economics";
 import type { HexRecord, ScoreResult } from "@/lib/types";
 
 interface Row {
@@ -129,7 +129,7 @@ const ROWS: Row[] = [
     higherIsBetter: true,
   },
   {
-    label: "Modelled annual power",
+    label: "Annual power cost",
     get: (_h, _r, cost) => (cost === null ? "—" : fmtUsd(cost)),
   },
   {
@@ -143,9 +143,11 @@ const ROWS: Row[] = [
 export function SiteCompare({
   open,
   onOpenChange,
+  onInspect,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
+  onInspect: () => void;
 }) {
   const {
     index,
@@ -156,7 +158,7 @@ export function SiteCompare({
     mw,
     cooling,
     lens,
-    assumptions,
+    scenario,
     select,
   } = useAtlas();
 
@@ -168,13 +170,9 @@ export function SiteCompare({
       .map((hex) => ({
         hex,
         result: scoreFor(hex),
-        cost: assumptions
-          ? estimate(
-              defaultScenario(assumptions, mw, cooling === "evaporative"),
-            ).annualElectricityUsd
-          : null,
+        cost: scenario ? estimate(scenario).annualElectricityUsd : null,
       }));
-  }, [index, pinned, scoreFor, assumptions, mw, cooling]);
+  }, [index, pinned, scoreFor, scenario]);
 
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
@@ -186,14 +184,20 @@ export function SiteCompare({
               <Dialog.Title className="text-[14px] font-semibold text-fg">
                 Compare sites
               </Dialog.Title>
-              <p className="mt-0.5 text-[11px] text-subtle">
-                Compare {mw} MW{" "}
-                {COOLING_LABEL[cooling].toLowerCase()} data center designs under the{" "}
-                {LENS_LABEL[lens]} lens.
-              </p>
+              <Dialog.Description className="mt-0.5 text-[11px] text-subtle">
+                Compare {mw} MW {COOLING_LABEL[cooling].toLowerCase()} data
+                center designs under the {LENS_LABEL[lens]} lens.
+              </Dialog.Description>
             </div>
             <div className="flex shrink-0 gap-1.5">
-              <Button variant="ghost" size="sm" onClick={clearPins}>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  clearPins();
+                  onOpenChange(false);
+                }}
+              >
                 <Trash2 size={12} aria-hidden /> Clear
               </Button>
               <Dialog.Close asChild>
@@ -210,7 +214,9 @@ export function SiteCompare({
           </div>
 
           <div className="min-h-0 flex-1 overflow-auto">
-            <table className="w-full border-collapse text-[12px]">
+            <table
+              className={`w-full border-collapse text-xs max-sm:table-fixed max-sm:[&_th]:w-auto max-sm:[&_th]:min-w-0 max-sm:[&_th]:px-2 max-sm:[&_td]:px-2 max-sm:[&_td]:text-[11px] max-sm:[&_td]:wrap-anywhere ${sites.length > 2 ? "min-w-[480px]" : ""}`}
+            >
               <caption className="sr-only">
                 Side-by-side comparison of pinned screening cells
               </caption>
@@ -218,7 +224,7 @@ export function SiteCompare({
                 <tr>
                   <th
                     scope="col"
-                    className="w-[190px] border-b border-line px-3 py-2 text-left"
+                    className="sticky left-0 z-10 w-[190px] min-w-[110px] bg-panel border-b border-line px-3 py-2 text-left"
                   >
                     <span className="eyebrow">Measure</span>
                   </th>
@@ -226,24 +232,28 @@ export function SiteCompare({
                     <th
                       key={s.hex.h3}
                       scope="col"
-                      className="border-b border-line px-3 py-2 text-left align-top"
+                      className="min-w-[136px] border-b border-line px-3 py-2 text-left align-top"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <button
                           onClick={() => {
                             select(s.hex.h3, { fly: true });
+                            onInspect();
                             onOpenChange(false);
                           }}
                           className="min-w-0 text-left"
                         >
-                          <span className="block truncate text-[13px] font-semibold text-fg hover:text-accent">
+                          <span className="block wrap-anywhere text-[13px] font-semibold text-fg hover:text-accent">
                             {titleCase(s.hex.town)}
                           </span>
                         </button>
                         <button
-                          onClick={() => togglePin(s.hex.h3)}
+                          onClick={() => {
+                            togglePin(s.hex.h3);
+                            if (pinned.length <= 2) onOpenChange(false);
+                          }}
                           aria-label={`Unpin ${s.hex.town ?? "site"}`}
-                          className="shrink-0 text-subtle hover:text-bad"
+                          className="-m-1.5 shrink-0 p-1.5 text-subtle hover:text-bad"
                         >
                           <X size={12} aria-hidden />
                         </button>
@@ -276,7 +286,7 @@ export function SiteCompare({
                     <tr key={row.label} className="border-b border-line/60">
                       <th
                         scope="row"
-                        className="px-3 py-1.5 text-left align-top font-normal text-subtle"
+                        className="sticky left-0 bg-panel px-3 py-1.5 text-left align-top font-normal text-subtle"
                       >
                         {row.label}
                       </th>

@@ -14,9 +14,10 @@ import {
   GeoJsonLayer,
   PathLayer,
   PolygonLayer,
+  ScatterplotLayer,
   TextLayer,
 } from "@deck.gl/layers";
-import { H3HexagonLayer } from "@deck.gl/geo-layers";
+import { LocateFixed, MapPin } from "lucide-react";
 import { cellToBoundary } from "h3-js";
 import type { Feature, FeatureCollection } from "geojson";
 import "maplibre-gl/dist/maplibre-gl.css";
@@ -43,8 +44,8 @@ import { titleCase } from "@/lib/format";
 import type { HexRecord } from "@/lib/types";
 
 const ATTRIBUTION = [
-  '<a href="https://www.mass.gov/orgs/massgis-bureau-of-geographic-information" target="_blank" rel="noreferrer">MassGIS</a> · FEMA NFHL · US Census',
-  'Transmission © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>',
+  '<a href="https://www.mass.gov/orgs/massgis-bureau-of-geographic-information" target="_blank" rel="noreferrer">MassGIS</a> · FEMA · Census',
+  '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>',
 ];
 
 /**
@@ -67,7 +68,7 @@ const STYLE: StyleSpecification = {
   layers: [
     // The canvas outside Massachusetts is predominantly Atlantic water. Town
     // polygons paint the Commonwealth's land above this background.
-    { id: "bg", type: "background", paint: { "background-color": "#0D2230" } },
+    { id: "bg", type: "background", paint: { "background-color": "#0c1b27" } },
   ],
 };
 
@@ -90,18 +91,71 @@ const FLAT = {
 
 /* Basemap palette: charcoal land and clearly visible, subdued blue water. */
 const LAND_FILL: [number, number, number, number] = [23, 30, 38, 255];
-const LAND_LINE: [number, number, number, number] = [45, 58, 70, 220];
+const LAND_LINE: [number, number, number, number] = [95, 120, 144, 150];
 const WATER_FILL: [number, number, number, number] = [18, 55, 75, 255];
-const WATER_LINE: [number, number, number, number] = [83, 158, 190, 245];
-const STATE_LINE: [number, number, number, number] = [86, 104, 120, 235];
+const WATER_LINE: [number, number, number, number] = [73, 145, 180, 180];
+const STATE_LINE: [number, number, number, number] = [121, 154, 179, 80];
 
-const MA_CENTER: [number, number] = [-71.8, 42.15];
+const STATE_BOUNDS: [LngLat, LngLat] = [
+  [-73.51, 41.23],
+  [-69.92, 42.89],
+];
 
-/** Below this zoom the map labels counties; at or above it, towns. */
-const TOWN_LABEL_ZOOM = 9;
+function fitState(map: MlMap, duration = 0) {
+  const { clientWidth: width, clientHeight: height } = map.getContainer();
+  const side = Math.round(width * 0.05);
+  const vertical = Math.min(76, Math.round(height * 0.16));
+  map.fitBounds(STATE_BOUNDS, {
+    padding: {
+      top: vertical,
+      right: height < width * 1.15 ? Math.max(side, 60) : side,
+      bottom: vertical,
+      left: side,
+    },
+    duration,
+    linear: true,
+    bearing: 0,
+    pitch: 0,
+  });
+}
+
+// Half-degree intervals give the statewide overview geographic context.
+const GRATICULE: LngLat[][] = Array.from({ length: 49 }, (_, i) => {
+  const x = -84 + i / 2;
+  const y = 30 + i / 2;
+  return [
+    [
+      [x, 30],
+      [x, 54],
+    ],
+    [
+      [-84, y],
+      [-60, y],
+    ],
+  ] as LngLat[][];
+}).flat();
+
+const cities = [
+  "Boston",
+  "Worcester",
+  "Springfield",
+  "Pittsfield",
+  "Lowell",
+  "New Bedford",
+  "Barnstable",
+  "Greenfield",
+  "Fitchburg",
+  "Plymouth",
+  "North Adams",
+  "Gloucester",
+  "Nantucket",
+];
+
+/** Below this zoom the map labels cities; at or above it, towns. */
+const TOWN_LABEL_ZOOM = 10.4;
 /** Below this zoom, with nothing hovered or selected, the readout says "statewide". */
 const STATEWIDE_ZOOM = 8.2;
-const WATER_LABEL_ZOOM = 11;
+const WATER_LABEL_ZOOM = 12;
 
 interface TownInfo {
   name: string;
@@ -125,6 +179,7 @@ export function AtlasMap() {
     pinned,
     camera,
     selectAt,
+    resetView,
     scoreFor,
     layers,
   } = useAtlas();
@@ -135,7 +190,8 @@ export function AtlasMap() {
   const [ready, setReady] = React.useState(false);
   const [zoom, setZoom] = React.useState(7.6);
   const [hover, setHover] = React.useState<HexRecord | null>(null);
-  const flownIn = React.useRef(false);
+  const overview = React.useRef(true);
+  const [mapFailed, setMapFailed] = React.useState(false);
   const [cursor, setCursor] = React.useState<{
     lat: number;
     lng: number;
@@ -161,9 +217,10 @@ export function AtlasMap() {
   // are in the style and have not failed; otherwise the offline basemap stays.
   const osmStreets = layers.mode3d && streetsAdded && !streetsFailed;
 
-  // Transmission is needed both as an overlay and to draw the arc from a
-  // selected site to the nearest qualifying line, so it loads up front.
-  const transmission = useGeoJson("/data/layers/transmission.geojson", true);
+  const transmission = useGeoJson(
+    "/data/layers/transmission.geojson",
+    layers.transmission,
+  );
   const boundary = useGeoJson("/data/layers/ma-boundary.geojson", true);
   const towns = useGeoJson("/data/layers/towns.geojson", true);
   const water = useGeoJson("/data/layers/water.geojson", true);
@@ -177,19 +234,59 @@ export function AtlasMap() {
   /* ------------------------------------------------------------ map setup */
   React.useEffect(() => {
     if (!container.current || mapRef.current) return;
-    const map = new MlMap({
-      container: container.current,
-      style: STYLE,
-      center: MA_CENTER,
-      zoom: 7.1,
-      pitch: 0,
-      bearing: 0,
-      maxZoom: 18,
-      minZoom: 5.5,
-      attributionControl: { compact: true, customAttribution: ATTRIBUTION },
-      dragRotate: true,
-    });
+    let map: MlMap;
+    try {
+      map = new MlMap({
+        container: container.current,
+        style: STYLE,
+        center: [-71.68, 42.04],
+        zoom: 7.1,
+        pitch: 0,
+        bearing: 0,
+        maxZoom: 18,
+        minZoom: 4,
+        renderWorldCopies: false,
+        maxBounds: [
+          [-84, 31],
+          [-60, 53],
+        ],
+        attributionControl: { compact: true, customAttribution: ATTRIBUTION },
+        dragRotate: true,
+      });
+    } catch {
+      setMapFailed(true);
+      return;
+    }
     mapRef.current = map;
+    fitState(map);
+    setZoom(map.getZoom());
+    const leaveOverview = () => {
+      overview.current = false;
+    };
+    map.on("dragstart", leaveOverview);
+    map.on("zoomstart", (e) => {
+      if (e.originalEvent) leaveOverview();
+    });
+    map.on("rotatestart", (e) => {
+      if (e.originalEvent) leaveOverview();
+    });
+    const observer = new ResizeObserver(() => {
+      map.resize();
+      if (overview.current) fitState(map);
+    });
+    observer.observe(container.current);
+
+    // MapLibre attribution can wrap or collapse as the map and tile sources
+    // change. Leave room for it under both the legend and the reset button.
+    const frame = container.current.parentElement!;
+    const credits = container.current.querySelector(".maplibregl-ctrl-attrib");
+    const creditObserver = new ResizeObserver(([entry]) => {
+      frame.style.setProperty(
+        "--credits",
+        `${entry.target.clientHeight + 20}px`,
+      );
+    });
+    if (credits) creditObserver.observe(credits);
 
     map.addControl(
       new NavigationControl({ visualizePitch: true }),
@@ -242,6 +339,9 @@ export function AtlasMap() {
     });
 
     return () => {
+      observer.disconnect();
+      creditObserver.disconnect();
+      cancelAnimationFrame(viewFrame);
       overlayRef.current = null;
       mapRef.current = null;
       map.remove();
@@ -251,7 +351,7 @@ export function AtlasMap() {
   /* -------------------------------------------------- click + hover wiring */
   React.useEffect(() => {
     const map = mapRef.current;
-    if (!map || !ready) return;
+    if (!map || !ready || !index) return;
 
     const onClick = (e: MapMouseEvent) => {
       const result = selectAt(e.lngLat.lat, e.lngLat.lng);
@@ -265,7 +365,6 @@ export function AtlasMap() {
     };
 
     const onMove = (e: MapMouseEvent) => {
-      if (!index) return;
       setHover(index.at(e.lngLat.lat, e.lngLat.lng) ?? null);
       setCursor({ lat: e.lngLat.lat, lng: e.lngLat.lng });
     };
@@ -275,11 +374,13 @@ export function AtlasMap() {
       setCursor(null);
     };
 
+    map.on("movestart", onLeave);
     map.on("click", onClick);
     map.on("mousemove", onMove);
     map.on("mouseout", onLeave);
     map.getCanvas().style.cursor = "crosshair";
     return () => {
+      map.off("movestart", onLeave);
       map.off("click", onClick);
       map.off("mousemove", onMove);
       map.off("mouseout", onLeave);
@@ -301,31 +402,6 @@ export function AtlasMap() {
     };
   }, [ready, index]);
 
-  /* ----------------------------------------------------- opening fly-in */
-  React.useEffect(() => {
-    const map = mapRef.current;
-    if (!map || !ready || !index || flownIn.current) return;
-    flownIn.current = true;
-    // Someone already took the camera to 3D before the grid finished loading;
-    // the statewide fly-in would only drag it back.
-    if (mode3dRef.current) return;
-    if (prefersReducedMotion()) {
-      map.jumpTo({ center: [-71.4, 42.25], zoom: 7.9, pitch: 0 });
-      return;
-    }
-    // Berkshires to Boston, as specified in ATLAS.md 6.1, but at a shallower
-    // pitch so the map still reads as a plan drawing rather than a flythrough.
-    map.jumpTo({ center: [-73.1, 42.45], zoom: 7.6, pitch: 32, bearing: 12 });
-    map.easeTo({
-      center: [-71.4, 42.25],
-      zoom: 7.9,
-      pitch: 24,
-      bearing: 0,
-      duration: 3600,
-      essential: true,
-    });
-  }, [ready, index]);
-
   /* ------------------------------------------------------ 3D street view */
   // Switching to 3D adds the street tiles and buildings (once), shows them
   // and tilts the camera toward something worth seeing:
@@ -340,6 +416,7 @@ export function AtlasMap() {
     const reduce = prefersReducedMotion();
 
     if (layers.mode3d) {
+      overview.current = false;
       if (!streetsFailed) {
         try {
           ensureStreetLayers(map);
@@ -378,23 +455,19 @@ export function AtlasMap() {
     const map = mapRef.current;
     if (!map || !ready || !camera) return;
     const reduce = prefersReducedMotion();
+    overview.current = Boolean(camera.statewide);
+    setHover(null);
+    setCursor(null);
+    if (camera.statewide) {
+      fitState(map, reduce ? 0 : 480);
+      return;
+    }
     // In 3D, selections land close enough to see the buildings around the cell.
-    const requested = camera.zoom ?? map.getZoom();
+    const requested = camera.zoom;
     map.easeTo({
       center: [camera.lng, camera.lat],
       zoom: mode3dRef.current ? Math.max(requested, 15.2) : requested,
-      // Selections level the camera in 2D; 3D keeps its tilt. An explicit
-      // request (reset to statewide) always wins.
-      ...(camera.pitch !== undefined
-        ? { pitch: camera.pitch }
-        : mode3dRef.current
-          ? {}
-          : { pitch: 0 }),
-      ...(camera.bearing !== undefined
-        ? { bearing: camera.bearing }
-        : mode3dRef.current
-          ? {}
-          : { bearing: 0 }),
+      ...(mode3dRef.current ? {} : { pitch: 0, bearing: 0 }),
       duration: reduce ? 0 : 520,
       essential: true,
     });
@@ -403,33 +476,28 @@ export function AtlasMap() {
   /* ------------------------------------------------------------- layers */
   const scored = React.useMemo(() => {
     if (!index) return [];
-    return index.all;
+    // Offshore H3 cells are still queryable. Leave them unpainted so the
+    // coastline follows the towns instead of the state maritime boundary.
+    return index.all.filter((h) => h.land_cover_name || !h.excluded);
   }, [index]);
 
   /* Town polygons keyed by the upper-case name the grid uses, plus one label
      point per county (the mean of its town label points). */
   const townLookup = React.useMemo(() => {
     const byName = new Map<string, TownInfo>();
-    const counties = new Map<string, { sx: number; sy: number; n: number }>();
+
     for (const f of (towns.data?.features ?? []) as Feature[]) {
       const name = f.properties?.town as string | undefined;
       if (!name) continue;
       const county = (f.properties?.county as string | undefined) ?? null;
       byName.set(name.toUpperCase(), { name, county, feature: f });
-      const lng = f.properties?.lng as number;
-      const lat = f.properties?.lat as number;
-      if (county && Number.isFinite(lng) && Number.isFinite(lat)) {
-        const c = counties.get(county) ?? { sx: 0, sy: 0, n: 0 };
-        c.sx += lng;
-        c.sy += lat;
-        c.n += 1;
-        counties.set(county, c);
-      }
     }
-    const countyLabels = [...counties.entries()].map(([county, c]) => ({
-      name: county.toUpperCase(),
-      position: [c.sx / c.n, c.sy / c.n, 100] as ElevatedLngLat,
-    }));
+    const cityLabels = cities.flatMap((name) => {
+      const point = byName.get(name.toUpperCase())?.feature.properties;
+      return point
+        ? [{ name, position: [point.lng, point.lat, 0] as ElevatedLngLat }]
+        : [];
+    });
     const waterLabels = [...((water.data?.features ?? []) as Feature[])]
       .map((f) => ({
         name: (f.properties?.name as string | null) ?? "",
@@ -438,7 +506,7 @@ export function AtlasMap() {
       .filter((d): d is { name: string; position: ElevatedLngLat } =>
         Boolean(d.name && d.position),
       );
-    return { byName, countyLabels, waterLabels };
+    return { byName, cityLabels, waterLabels };
   }, [towns.data, water.data]);
 
   const hoverTownKey = hover?.town ?? null;
@@ -456,6 +524,19 @@ export function AtlasMap() {
 
     /* --- basemap, drawn from local MassGIS geometry --------------------- */
     // Replaced by the street tiles in 3D; kept as the fallback if they fail.
+    if (!osmStreets && zoom < TOWN_LABEL_ZOOM) {
+      out.push(
+        new PathLayer<LngLat[]>({
+          id: "graticule",
+          ...FLAT,
+          data: GRATICULE,
+          getPath: (line) => line,
+          getWidth: 1,
+          widthUnits: "pixels",
+          getColor: [105, 151, 179, 23],
+        }),
+      );
+    }
     if (towns.data && !osmStreets) {
       out.push(
         new GeoJsonLayer({
@@ -526,33 +607,41 @@ export function AtlasMap() {
 
     if (layers.hexes && scored.length) {
       out.push(
-        new H3HexagonLayer({
+        new PolygonLayer<HexRecord>({
           id: "suitability",
           // Flat, it is a ground tint beneath the roads; extruded, it stands with
           // the buildings and is depth-tested against them.
           ...(layers.extrude ? belowLabels : { ...ground, ...FLAT }),
           data: scored,
           pickable: false,
-          highPrecision: false,
+          positionFormat: "XY",
+          stroked: zoom >= 9.5 && !layers.extrude && !osmStreets,
+          getLineColor: [9, 19, 29, 155],
+          getLineWidth: 1.25,
+          lineWidthUnits: "pixels",
           extruded: layers.extrude,
           // Among real buildings, columns are kept to building scale (≤150 m)
           // rather than the kilometre-tall statewide presentation.
           elevationScale: osmStreets ? 1.5 : 26,
-          // Seamless at state zoom so the grid reads as one surface, with fine
-          // gaps once individual cells are worth telling apart.
-          coverage: zoom < 10 ? 1 : 0.94,
           material: {
             ambient: 0.6,
             diffuse: 0.55,
             shininess: 24,
             specularColor: [40, 52, 62],
           },
-          getHexagon: (d: HexRecord) => d.h3,
+          // H3 returns a closed [longitude, latitude] ring in GeoJSON mode.
+          // deck.gl retains this geometry across scenario and hover changes.
+          getPolygon: (d) => cellToBoundary(d.h3, true) as LngLat[],
           getFillColor: (d: HexRecord) => {
             const r = scoreFor(d);
             const [cr, cg, cb] = colorForScore(r.score, r.excluded);
-            if (r.excluded) return [cr, cg, cb, osmStreets ? 44 : 52];
-            return [cr, cg, cb, layers.extrude ? 205 : osmStreets ? 86 : 104];
+            if (r.excluded) return [cr, cg, cb, osmStreets ? 40 : 84];
+            return [
+              cr,
+              cg,
+              cb,
+              layers.extrude ? 205 : osmStreets ? 65 : zoom >= 9.5 ? 116 : 157,
+            ];
           },
           getElevation: (d: HexRecord) => {
             const r = scoreFor(d);
@@ -563,7 +652,14 @@ export function AtlasMap() {
             return Math.pow(r.score / 10, 1.35) * 100;
           },
           updateTriggers: {
-            getFillColor: [mw, lens, cooling, layers.extrude, osmStreets],
+            getFillColor: [
+              mw,
+              lens,
+              cooling,
+              layers.extrude,
+              osmStreets,
+              zoom >= 9.5,
+            ],
             getElevation: [mw, lens, cooling],
           },
         }),
@@ -582,16 +678,16 @@ export function AtlasMap() {
           filled: true,
           getFillColor: WATER_FILL,
           getLineColor: WATER_LINE,
-          getLineWidth: 0.85,
+          getLineWidth: zoom < 9 ? 0.25 : 0.85,
           lineWidthUnits: "pixels",
-          lineWidthMinPixels: 0.65,
+          lineWidthMinPixels: 0.2,
           lineJointRounded: true,
           lineCapRounded: true,
         }),
       );
     }
 
-    if (towns.data) {
+    if (towns.data && zoom >= 9) {
       out.push(
         new GeoJsonLayer({
           id: "town-boundaries",
@@ -618,7 +714,7 @@ export function AtlasMap() {
           stroked: true,
           filled: false,
           getLineColor: STATE_LINE,
-          getLineWidth: 1.4,
+          getLineWidth: 0.75,
           lineWidthUnits: "pixels",
         }),
       );
@@ -717,35 +813,47 @@ export function AtlasMap() {
 
     const labelStyle = {
       sizeUnits: "pixels" as const,
-      fontFamily: "Inter, system-ui, sans-serif",
+      fontFamily: "Inter Variable, system-ui, sans-serif",
       characterSet: "auto" as const,
       getTextAnchor: "middle" as const,
       getAlignmentBaseline: "center" as const,
       billboard: true,
-      outlineWidth: 3,
+      outlineWidth: 4,
       outlineColor: [11, 15, 20, 230] as [number, number, number, number],
       fontSettings: { sdf: true },
     };
 
-    /* Statewide: county names give regional orientation. Local: town names.
-       Never both, so the map stays quiet. The 3D view's street tiles carry
-       their own place and water names, so these step aside while it shows. */
-    if (
-      zoom < TOWN_LABEL_ZOOM &&
-      townLookup.countyLabels.length &&
-      !osmStreets
-    ) {
+    if (townLookup.cityLabels.length && zoom < TOWN_LABEL_ZOOM && !osmStreets) {
+      // Thin the reference labels before they collide at phone widths.
+      const labels = townLookup.cityLabels.slice(
+        0,
+        zoom < 6.2 ? 3 : zoom < 6.9 ? 7 : zoom < 7.6 ? 10 : 13,
+      );
       out.push(
-        new TextLayer<{ name: string; position: ElevatedLngLat }>({
-          id: "county-labels",
+        new ScatterplotLayer<(typeof labels)[number]>({
+          id: "city-dots",
           ...FLAT,
-          data: townLookup.countyLabels,
+          data: labels,
           getPosition: (d) => d.position,
-          getText: (d) => d.name,
-          getSize: 10.5,
-          getColor: [156, 170, 182, 165],
-          fontWeight: 600,
+          radiusUnits: "pixels",
+          getRadius: 3.2,
+          stroked: true,
+          lineWidthUnits: "pixels",
+          getLineWidth: 1.4,
+          getFillColor: [245, 250, 255],
+          getLineColor: [12, 24, 35],
+        }),
+        new TextLayer<(typeof labels)[number]>({
+          id: "city-labels",
+          ...FLAT,
           ...labelStyle,
+          data: labels,
+          getPosition: (d) => d.position,
+          getPixelOffset: [0, -13],
+          getText: (d) => d.name,
+          getSize: zoom < 6.9 ? 12 : 13.5,
+          getColor: [249, 250, 252],
+          fontWeight: 650,
         }),
       );
     }
@@ -774,13 +882,13 @@ export function AtlasMap() {
           getPosition: (d) => d.position,
           getText: (d) => d.name,
           getSize: (d) =>
-            d.key === selectedTownKey || d.key === hoverTownKey ? 13 : 11.5,
+            d.key === selectedTownKey || d.key === hoverTownKey ? 15 : 13,
           getColor: (d) =>
             d.key === selectedTownKey
               ? [86, 201, 213, 255]
               : d.key === hoverTownKey
                 ? [240, 243, 245, 245]
-                : [156, 170, 182, 200],
+                : [221, 229, 234, 255],
           updateTriggers: {
             getSize: [selectedTownKey, hoverTownKey],
             getColor: [selectedTownKey, hoverTownKey],
@@ -811,6 +919,35 @@ export function AtlasMap() {
     }
 
     if (selected) {
+      const center: LngLat = [selected.lng, selected.lat];
+      out.push(
+        new PolygonLayer<LngLat[]>({
+          id: "selected-cell",
+          ...FLAT,
+          ...belowLabels,
+          data: [cellToBoundary(selected.h3, true) as LngLat[]],
+          getPolygon: (path) => path,
+          filled: false,
+          stroked: true,
+          getLineWidth: 3,
+          lineWidthUnits: "pixels",
+          getLineColor: [89, 255, 222, 255],
+        }),
+        new ScatterplotLayer<LngLat>({
+          id: "selection-marker",
+          ...FLAT,
+          ...belowLabels,
+          data: [center],
+          getPosition: (d) => d,
+          radiusUnits: "pixels",
+          getRadius: 6,
+          stroked: true,
+          lineWidthUnits: "pixels",
+          getLineWidth: 2.5,
+          getFillColor: [9, 41, 46],
+          getLineColor: [89, 255, 222],
+        }),
+      );
       // Footprint scaled to the MW preset, as a plan figure rather than a tower.
       const sideM = Math.sqrt(mw * 1200);
       const dLat = sideM / 2 / 111_320;
@@ -900,8 +1037,23 @@ export function AtlasMap() {
   }, [deckLayers]);
 
   return (
-    <div className="flex min-w-0 flex-1 flex-col">
-      <div className="relative min-h-0 flex-1">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      {mapFailed && (
+        <div role="status" className="m-auto max-w-sm p-6 text-sm text-muted">
+          <h2 className="mb-2 text-lg font-semibold text-fg">
+            Map unavailable
+          </h2>
+          Enable WebGL in your browser to view the map. You can still search
+          ranked sites, inspect scores and compare locations.
+        </div>
+      )}
+      <div
+        className={
+          mapFailed
+            ? "hidden"
+            : "map-canvas relative isolate min-h-0 flex-1 overflow-hidden"
+        }
+      >
         {/* Sized explicitly rather than with `absolute inset-0`: maplibre adds a
             `.maplibregl-map { position: relative }` rule to this node, which wins
             over the utility class and would leave the container zero-height. */}
@@ -915,7 +1067,7 @@ export function AtlasMap() {
           <LocationReadout
             {...(hover
               ? {
-                  context: "",
+                  context: "Under cursor",
                   town: lookupTown(townLookup.byName, hover.town),
                 }
               : selected
@@ -932,10 +1084,22 @@ export function AtlasMap() {
           />
         )}
 
+        <button
+          onClick={resetView}
+          aria-label="Reset to statewide view"
+          title="Reset to statewide view (R)"
+          className="map-reset absolute z-10 grid size-9 place-items-center rounded-lg border border-line bg-panel text-muted hover:text-accent"
+        >
+          <LocateFixed size={18} />
+        </button>
+
+        <div className="mobile-location pointer-events-none absolute left-4 top-4 hidden h-10 items-center text-sm font-semibold text-fg">
+          Massachusetts
+        </div>
         {osmStreets && zoom < BUILDINGS_MIN_ZOOM && (
           <div
             role="status"
-            className="pointer-events-none absolute left-1/2 top-3 z-10 -translate-x-1/2 rounded-[6px] border border-line bg-panel/95 px-2.5 py-1 text-[11px] text-muted"
+            className="pointer-events-none absolute left-1/2 top-16 z-10 -translate-x-1/2 rounded-[6px] border border-line bg-panel/95 px-2.5 py-1 text-[11px] text-muted"
           >
             Zoom in to see buildings
           </div>
@@ -1029,24 +1193,17 @@ function LocationReadout({
   statewide?: boolean;
 }) {
   return (
-    <div className="pointer-events-none absolute left-3 top-3 z-10 max-w-[min(280px,calc(100%-276px))] rounded-[8px] sm:min-w-[188px] border border-line bg-panel/95 px-3 py-2">
-      {context && <div className="eyebrow">{context}</div>}
-      {town ? (
-        <div className="mt-0.5 flex min-w-0 items-baseline gap-1.5">
-          <span className="truncate text-[15px] font-semibold text-fg">
-            {town.name}
-          </span>
-          {town.county && (
-            <span className="shrink-0 text-[12px] text-muted">
-              {town.county} County
-            </span>
-          )}
-        </div>
-      ) : (
-        <div className="mt-0.5 text-[15px] font-semibold text-fg">
-          {statewide ? "Massachusetts" : "Outside the screening grid"}
-        </div>
+    <div className="map-location pointer-events-none absolute left-4 top-4 z-10 flex h-10 max-w-[calc(100%-242px)] items-center gap-2 rounded-lg border border-line bg-panel/95 px-3 text-[13px] shadow-sm">
+      <MapPin size={16} className="shrink-0 text-accent" aria-hidden />
+      <span className="truncate font-semibold">
+        {town?.name ?? (statewide ? "Massachusetts" : "Outside grid")}
+      </span>
+      {town?.county && (
+        <span className="county-name truncate text-xs text-muted">
+          {town.county} County
+        </span>
       )}
+      <span className="sr-only">{context}</span>
     </div>
   );
 }

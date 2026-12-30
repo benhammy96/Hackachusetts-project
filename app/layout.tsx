@@ -1,40 +1,35 @@
 import type { Metadata, Viewport } from "next";
-import { IBM_Plex_Mono, Inter } from "next/font/google";
+import "@fontsource-variable/inter/index.css";
+import "@fontsource/ibm-plex-mono/latin-400.css";
+import "@fontsource/ibm-plex-mono/latin-500.css";
+import "@fontsource/ibm-plex-mono/latin-600.css";
 import { Toaster } from "sonner";
 import "./globals.css";
 
-const inter = Inter({
-  subsets: ["latin"],
-  variable: "--font-inter",
-  display: "swap",
-});
-
-const plexMono = IBM_Plex_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  variable: "--font-mono-plex",
-  display: "swap",
-});
-
 export const metadata: Metadata = {
-  title: "Atlas — Massachusetts data centre site screening",
+  title: "Atlas — Massachusetts data center site screening",
   description:
-    "Screen any location in Massachusetts for data centre suitability against grid, water, climate, land and community evidence, with sources and unresolved questions shown alongside every score.",
+    "Screen any location in Massachusetts for data center suitability against grid, water, climate, land and community evidence, with sources and unresolved questions shown alongside every score.",
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#0B0F14",
+  themeColor: "#0f171f",
+  viewportFit: "cover",
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default function RootLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
   return (
-    <html lang="en" className={`${inter.variable} ${plexMono.variable}`}>
+    <html lang="en">
       <body>
         <a
           href="#site-inspector"
-          className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-50 focus:rounded-[6px] focus:border focus:border-accent focus:bg-panel focus:px-3 focus:py-2 focus:text-fg"
+          className="hidden lg:block sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-50 focus:rounded-[6px] focus:border focus:border-accent focus:bg-panel focus:px-3 focus:py-2 focus:text-fg"
         >
           Skip to site inspector
         </a>

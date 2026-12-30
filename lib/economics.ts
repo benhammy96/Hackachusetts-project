@@ -42,6 +42,37 @@ export interface Scenario {
   constructionUsdPerMw: number;
 }
 
+// Only user-editable inputs cross the brief API boundary. The server supplies
+// the IT load, water intensity, construction estimate and carbon factor.
+export const COST_LIMITS = {
+  pue: { min: 1.05, max: 1.8, step: 0.01 },
+  priceUsdPerKwh: { min: 0.05, max: 0.4, step: 0.005 },
+  hours: { min: 4000, max: 8760, step: 40 },
+};
+
+export type CostInputs = Pick<Scenario, keyof typeof COST_LIMITS>;
+
+export function readCostInputs(value: unknown): CostInputs | null {
+  if (typeof value !== "object" || !value) return null;
+  const { pue, priceUsdPerKwh, hours } = value as Partial<CostInputs>;
+  const valid = (
+    n: unknown,
+    limit: { min: number; max: number },
+  ): n is number =>
+    typeof n === "number" &&
+    Number.isFinite(n) &&
+    n >= limit.min &&
+    n <= limit.max;
+  if (
+    !valid(pue, COST_LIMITS.pue) ||
+    !valid(priceUsdPerKwh, COST_LIMITS.priceUsdPerKwh) ||
+    !valid(hours, COST_LIMITS.hours) ||
+    !Number.isInteger(hours)
+  )
+    return null;
+  return { pue, priceUsdPerKwh, hours };
+}
+
 export interface EnergyEstimate {
   annualFacilityMwh: number;
   annualElectricityUsd: number;
@@ -79,7 +110,11 @@ export interface Sensitivity {
 }
 
 export function sensitivity(s: Scenario, a: Assumptions): Sensitivity {
-  const pueRange = (a.scenario.pue.range ?? [s.pue, s.pue]) as [number, number];
+  const [low, high] = a.scenario.pue.range ?? [s.pue, s.pue];
+  const pueRange: [number, number] = [
+    Math.min(low, s.pue),
+    Math.max(high, s.pue),
+  ];
   const priceSpread = 0.2;
   const priceRange: [number, number] = [
     s.priceUsdPerKwh * (1 - priceSpread),
@@ -94,7 +129,11 @@ export function sensitivity(s: Scenario, a: Assumptions): Sensitivity {
   };
 }
 
-export function defaultScenario(a: Assumptions, itMw: number, evaporative: boolean): Scenario {
+export function defaultScenario(
+  a: Assumptions,
+  itMw: number,
+  evaporative: boolean,
+): Scenario {
   return {
     itMw,
     pue: a.scenario.pue.value,

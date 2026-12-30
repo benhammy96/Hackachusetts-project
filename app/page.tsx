@@ -2,6 +2,14 @@
 
 import * as React from "react";
 import dynamic from "next/dynamic";
+import {
+  ChevronUp,
+  ListOrdered,
+  Map as MapIcon,
+  MapPin,
+  X,
+} from "lucide-react";
+import { fmtScore, titleCase } from "@/lib/format";
 import { toast } from "sonner";
 import { AtlasProvider, useAtlas } from "@/components/atlas-provider";
 import { TooltipProvider } from "@/components/ui/info";
@@ -47,7 +55,20 @@ function Shell() {
   const atlas = useAtlas();
   const { error, selected, selectedScore, meta, mw, cooling, lens, scenario } =
     atlas;
-  const [explorerOpen, setExplorerOpen] = React.useState(true);
+  const [panel, setPanel] = React.useState<"map" | "explorer" | "inspector">(
+    "map",
+  );
+  const [desktopExplorer, setDesktopExplorer] = React.useState(true);
+  const [mobile, setMobile] = React.useState(false);
+  const explorerOpen = mobile ? panel === "explorer" : desktopExplorer;
+  const toggleExplorer = () => {
+    if (mobile) setPanel(explorerOpen ? "map" : "explorer");
+    else setDesktopExplorer((v) => !v);
+  };
+  const showInspector = () => {
+    if (mobile) setPanel("inspector");
+    else if (window.innerWidth < 1280) setDesktopExplorer(false);
+  };
   const [briefOpen, setBriefOpen] = React.useState(false);
   const [compareOpen, setCompareOpen] = React.useState(false);
   const [sourcesOpen, setSourcesOpen] = React.useState(false);
@@ -58,14 +79,22 @@ function Shell() {
   const [findBetterSignal, setFindBetterSignal] = React.useState(0);
   const [searchSignal, setSearchSignal] = React.useState(0);
 
-  // The map must keep at least half the width, and the explorer gives way
-  // before the map does (UI_DESIGN.md section 5). At 1280 the explorer plus
-  // inspector would leave the map exactly at the floor, so collapse below 1360.
+  // Reset panel defaults only when crossing layout breakpoints. Browser
+  // chrome and the on-screen keyboard also trigger ordinary resize events.
   React.useEffect(() => {
-    const check = () => setExplorerOpen(window.innerWidth >= 1360);
+    const small = matchMedia("(width < 64rem)");
+    const wide = matchMedia("(width >= 80rem)");
+    const check = () => {
+      setMobile(small.matches);
+      setDesktopExplorer(wide.matches);
+    };
     check();
-    window.addEventListener("resize", check);
-    return () => window.removeEventListener("resize", check);
+    small.addEventListener("change", check);
+    wide.addEventListener("change", check);
+    return () => {
+      small.removeEventListener("change", check);
+      wide.removeEventListener("change", check);
+    };
   }, []);
 
   const onExport = () => {
@@ -109,7 +138,7 @@ function Shell() {
 
   /* ---------------------------------------------------------- actions */
   const focusSearch = () => {
-    if (!explorerOpen) setExplorerOpen(true);
+    if (!explorerOpen) toggleExplorer();
     // After the explorer has mounted, so the input exists.
     setTimeout(() => setSearchSignal((n) => n + 1), 0);
   };
@@ -120,9 +149,23 @@ function Shell() {
         description: "Click a cell on the map or a row in the explorer.",
       });
   };
-  const zoomToSelected = need(() => atlas.select(selected!.h3, { fly: true }));
+  const zoomToSelected = need(() => {
+    showMap();
+    atlas.select(selected!.h3, { fly: true });
+  });
   const pinSelected = need(() => atlas.togglePin(selected!.h3));
-  const findBetter = need(() => setFindBetterSignal((n) => n + 1));
+  const findBetter = need(() => {
+    showInspector();
+    setFindBetterSignal((n) => n + 1);
+  });
+  const showMap = () => {
+    setPanel("map");
+    if (window.innerWidth < 1280) setDesktopExplorer(false);
+  };
+  const resetMap = () => {
+    showMap();
+    atlas.resetView();
+  };
   const openBrief = need(() => setBriefOpen(true));
   const openCompare = () => {
     if (atlas.pinned.length >= 2) setCompareOpen(true);
@@ -131,14 +174,17 @@ function Shell() {
         description: "Press P on a selected site to pin it.",
       });
   };
-  const toggle3d = () => atlas.setLayer("mode3d", !atlas.layers.mode3d);
+  const toggle3d = () => {
+    showMap();
+    atlas.setLayer("mode3d", !atlas.layers.mode3d);
+  };
   const toggleGrid = () => atlas.setLayer("hexes", !atlas.layers.hexes);
 
   useHotkeys({
     "mod+k": () => setCommandOpen((v) => !v),
     "/": focusSearch,
     "?": () => setShortcutsOpen(true),
-    "[": () => setExplorerOpen((v) => !v),
+    "[": toggleExplorer,
     escape: () => atlas.select(null),
     "1": () => atlas.setMw(MW_PRESETS[0].mw),
     "2": () => atlas.setMw(MW_PRESETS[1].mw),
@@ -146,7 +192,7 @@ function Shell() {
     "4": () => atlas.setMw(MW_PRESETS[3].mw),
     v: toggle3d,
     g: toggleGrid,
-    r: atlas.resetView,
+    r: resetMap,
     z: zoomToSelected,
     p: pinSelected,
     f: findBetter,
@@ -169,7 +215,7 @@ function Shell() {
       group: "General",
       label: explorerOpen ? "Hide the site explorer" : "Show the site explorer",
       keys: ["["],
-      run: () => setExplorerOpen((v) => !v),
+      run: toggleExplorer,
     },
     {
       id: "sources",
@@ -240,6 +286,7 @@ function Shell() {
     },
     ...(
       [
+        ["transmission", "transmission lines"],
         ["ej", "EJ block groups"],
         ["protected", "protected open space"],
         ["flood", "FEMA 1% floodplain"],
@@ -256,7 +303,7 @@ function Shell() {
       group: "Map",
       label: "Reset to the statewide view",
       keys: ["R"],
-      run: atlas.resetView,
+      run: resetMap,
     },
 
     {
@@ -336,7 +383,7 @@ function Shell() {
 
   if (error) {
     return (
-      <main className="flex h-screen items-center justify-center p-6">
+      <main className="flex h-dvh items-center justify-center p-6">
         <div className="panel max-w-[460px] p-4">
           <h1 className="text-[15px] font-semibold text-fg">
             The screening grid did not load
@@ -344,22 +391,22 @@ function Shell() {
           <p className="mt-1.5 text-[12px] leading-relaxed text-muted">
             {error}
           </p>
-          <p className="mt-2 text-[11.5px] leading-relaxed text-subtle">
-            Atlas reads <code className="num">public/data/hexes.json</code>.
-            Build it with{" "}
-            <code className="num">python pipeline/build_hexes.py</code>, then
-            reload.
-          </p>
+          <button
+            className="mt-3 rounded-md bg-accent px-3 py-2 font-medium text-bg"
+            onClick={() => location.reload()}
+          >
+            Retry
+          </button>
         </div>
       </main>
     );
   }
 
   return (
-    <main className="flex h-screen flex-col overflow-hidden">
+    <main className="flex h-dvh flex-col overflow-hidden">
       <TopBar
         explorerOpen={explorerOpen}
-        onToggleExplorer={() => setExplorerOpen((v) => !v)}
+        onToggleExplorer={toggleExplorer}
         onOpenCompare={() => setCompareOpen(true)}
         onOpenProvenance={() => setSourcesOpen(true)}
         onExport={onExport}
@@ -367,27 +414,93 @@ function Shell() {
         onOpenShortcuts={() => setShortcutsOpen(true)}
       />
 
-      <div className="flex min-h-0 flex-1">
-        {explorerOpen && (
-          <SiteExplorer
-            onOpenCompare={() => setCompareOpen(true)}
-            searchSignal={searchSignal}
-          />
-        )}
-        <AtlasMap />
+      <div
+        className="workspace relative flex min-h-0 flex-1"
+        data-panel={panel}
+        data-explorer={desktopExplorer}
+      >
+        <SiteExplorer
+          onOpenCompare={openCompare}
+          searchSignal={searchSignal}
+          onInspect={showInspector}
+          onClose={toggleExplorer}
+        />
+        <div className="map-frame flex min-w-0 flex-1 flex-col">
+          <AtlasMap />
+          {selected && selectedScore && (
+            <div className="flex shrink-0 items-center gap-3 border-t border-line bg-panel px-4 lg:hidden">
+              <button
+                className="flex min-w-0 flex-1 items-center gap-3 py-3 text-left"
+                onClick={showInspector}
+              >
+                <span
+                  className="num text-2xl font-semibold"
+                  style={{ color: selectedScore.band.color }}
+                >
+                  {fmtScore(selectedScore.score)}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <strong className="block truncate text-sm">
+                    {titleCase(selected.town)}
+                  </strong>
+                  <span className="block truncate text-xs text-muted">
+                    {selectedScore.band.label}
+                  </span>
+                </span>
+                <ChevronUp size={18} aria-hidden />
+              </button>
+              <button
+                className="grid size-10 place-items-center"
+                aria-label="Clear selection"
+                onClick={() => atlas.select(null)}
+              >
+                <X size={18} />
+              </button>
+            </div>
+          )}
+        </div>
         <SiteInspector
-          onOpenBrief={() => setBriefOpen(true)}
+          onOpenBrief={openBrief}
+          onShowMap={showMap}
+          onOpenSources={() => setSourcesOpen(true)}
           findBetterSignal={findBetterSignal}
         />
       </div>
+      <nav
+        aria-label="Workspace"
+        className="flex shrink-0 border-t border-line bg-panel pb-[env(safe-area-inset-bottom)] lg:hidden"
+      >
+        {(
+          [
+            ["map", "Map", MapIcon],
+            ["explorer", "Sites", ListOrdered],
+            ["inspector", "Inspector", MapPin],
+          ] as const
+        ).map(([id, label, Icon]) => (
+          <button
+            key={id}
+            onClick={() => setPanel(id)}
+            aria-current={panel === id ? "page" : undefined}
+            className="flex h-15 flex-1 flex-col items-center justify-center gap-1 text-xs font-medium text-muted aria-current:text-accent"
+          >
+            <Icon size={19} aria-hidden />
+            {label}
+          </button>
+        ))}
+      </nav>
 
       <BriefPanel open={briefOpen} onOpenChange={setBriefOpen} />
-      <SiteCompare open={compareOpen} onOpenChange={setCompareOpen} />
+      <SiteCompare
+        open={compareOpen}
+        onOpenChange={setCompareOpen}
+        onInspect={showInspector}
+      />
       <DataProvenance open={sourcesOpen} onOpenChange={setSourcesOpen} />
       <CommandMenu
         open={commandOpen}
         onOpenChange={setCommandOpen}
         commands={commands}
+        onInspect={showInspector}
       />
       <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
     </main>

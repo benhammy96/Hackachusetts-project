@@ -21,6 +21,13 @@ const OVERLAYS: {
   note: string;
 }[] = [
   {
+    key: "transmission",
+    label: "Transmission lines",
+    swatch: "#7ac6e6",
+    state: "transmission",
+    note: "Mapped OpenStreetMap lines. Brighter, thicker lines represent higher voltages. Capacity is unverified.",
+  },
+  {
     key: "ej",
     label: "EJ block groups",
     swatch: "#E6B765",
@@ -64,11 +71,34 @@ export function MapLegend({
   const { layers, setLayer } = useAtlas();
   // Closed by default: the map is the instrument, the layer list is a tool.
   const [open, setOpen] = React.useState(false);
-  const [legendOpen, setLegendOpen] = React.useState(true);
+  const [legendOpen, setLegendOpen] = React.useState(false);
+  const controls = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    if (!open && !legendOpen) return;
+    const close = () => {
+      setOpen(false);
+      setLegendOpen(false);
+    };
+    const outside = (e: PointerEvent) => {
+      if (!controls.current?.contains(e.target as Node)) close();
+    };
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        close();
+      }
+    };
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [open, legendOpen]);
   const activeOverlays = OVERLAYS.filter((o) => layers[o.key]).length;
 
   return (
-    <>
+    <div ref={controls}>
       {(basemapFailed || streetsFailed) && (
         <div className="absolute left-3 top-[72px] z-10 flex max-w-[320px] flex-col gap-1.5">
           {basemapFailed && (
@@ -86,50 +116,75 @@ export function MapLegend({
         </div>
       )}
 
-      {/* Score ramp. Colour is always paired with its label. */}
-      <div className="absolute bottom-3 left-3 z-10 w-[244px] rounded-[8px] border border-line bg-panel/95">
-        <div className="flex items-center justify-between gap-1 px-2.5 py-1.5">
+      {layers.hexes && (
+        <div className="score-legend absolute left-4 z-10 max-h-[calc(100%-100px)] overflow-y-auto rounded-lg border border-line bg-panel/95 shadow-sm">
           <button
             type="button"
-            onClick={() => setLegendOpen((v) => !v)}
+            className="block w-full p-3 text-left"
             aria-expanded={legendOpen}
-            className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+            aria-label="Suitability legend"
+            onClick={() => {
+              setLegendOpen((v) => !v);
+              setOpen(false);
+            }}
           >
-            <span className="eyebrow">Suitability, 0–10</span>
-            <ChevronDown
-              size={12}
-              aria-hidden
-              className={`shrink-0 text-subtle transition-transform duration-150 ${legendOpen ? "" : "-rotate-90"}`}
-            />
-          </button>
-        </div>
-        {legendOpen && (
-          <ul className="space-y-1 px-2.5 pb-2">
-            {BANDS.map((b) => (
-              <LegendRow
-                key={b.key}
-                color={b.color}
-                range={`${b.min.toFixed(1)}–${b.key === "strong" ? "10" : b.max.toFixed(1)}`}
-                label={b.label}
+            <span className="flex items-center justify-between gap-4 text-xs font-medium">
+              Site suitability
+              <ChevronDown
+                size={14}
+                className={legendOpen ? "" : "rotate-180"}
+                aria-hidden
               />
-            ))}
-            <LegendRow
-              color={FATAL_BAND.color}
-              range="0"
-              label={FATAL_BAND.label}
-            />
-          </ul>
-        )}
-      </div>
+            </span>
+            {!legendOpen && (
+              <>
+                <span className="mt-2 flex w-44 gap-0.5 overflow-hidden rounded-sm">
+                  {[...BANDS].reverse().map((b) => (
+                    <span
+                      key={b.key}
+                      className="h-2"
+                      style={{
+                        background: b.color,
+                        flex: b.key === "avoid" ? 2 : 1,
+                      }}
+                    />
+                  ))}
+                </span>
+                <span className="mt-1 flex justify-between text-[11px] text-muted">
+                  <span>0 · Low</span>
+                  <span>High · 10</span>
+                </span>
+              </>
+            )}
+          </button>
+          {legendOpen && (
+            <ul className="space-y-2 px-3 pb-3">
+              {BANDS.map((b) => (
+                <LegendRow
+                  key={b.key}
+                  color={b.color}
+                  range={`${b.min.toFixed(1)}–${b.key === "strong" ? "10" : (Math.floor(b.max * 10) / 10).toFixed(1)}`}
+                  label={b.label}
+                />
+              ))}
+              <LegendRow
+                color={FATAL_BAND.color}
+                range="0"
+                label="Excluded · fatal flaw"
+              />
+            </ul>
+          )}
+        </div>
+      )}
 
       {/* View switch and layer control */}
-      <div className="absolute right-3 top-3 z-10 flex flex-col items-end gap-1.5">
+      <div className="absolute right-4 top-4 z-20 flex flex-col items-end gap-1.5">
         <div className="flex items-center gap-1.5">
           <SegmentedControl<MapView>
             label="Map view"
             value={layers.mode3d ? "3d" : "2d"}
             onChange={(v) => setLayer("mode3d", v === "3d")}
-            className="bg-panel/95"
+            className="h-10 bg-panel/95"
             options={[
               {
                 value: "2d",
@@ -145,10 +200,13 @@ export function MapLegend({
           />
           <button
             type="button"
-            onClick={() => setOpen((v) => !v)}
+            onClick={() => {
+              setOpen((v) => !v);
+              setLegendOpen(false);
+            }}
             aria-expanded={open}
             aria-controls="map-layer-panel"
-            className={`inline-flex h-8 items-center gap-1.5 rounded-[6px] border px-2.5 text-[12px] font-medium transition-colors duration-100 ${
+            className={`inline-flex h-10 items-center gap-2 rounded-lg border px-3 text-[13px] font-medium transition-colors duration-100 ${
               open
                 ? "border-subtle bg-raised text-fg"
                 : "border-line bg-panel/95 text-muted hover:border-subtle hover:text-fg"
@@ -172,7 +230,7 @@ export function MapLegend({
         {open && (
           <div
             id="map-layer-panel"
-            className="w-[246px] rounded-[8px] border border-line bg-panel/95 p-1.5"
+            className="max-h-[calc(100cqh-80px)] w-[260px] overflow-y-auto rounded-lg border border-line bg-panel p-2 shadow-2xl [&_label]:min-h-10"
           >
             <Toggle
               label="Suitability grid"
@@ -181,6 +239,7 @@ export function MapLegend({
             />
             <Toggle
               label="Extrude by score"
+              disabled={!layers.hexes}
               checked={layers.extrude}
               onChange={(v) => setLayer("extrude", v)}
             />
@@ -229,7 +288,7 @@ export function MapLegend({
           </div>
         )}
       </div>
-    </>
+    </div>
   );
 }
 
@@ -243,13 +302,13 @@ function LegendRow({
   label: string;
 }) {
   return (
-    <li className="flex items-center gap-1.5 text-[11px]">
+    <li className="flex items-center gap-2 text-xs">
       <span
         aria-hidden
         className="h-2.5 w-4 shrink-0 rounded-[2px]"
         style={{ background: color }}
       />
-      <span className="num w-[48px] shrink-0 whitespace-nowrap text-[10.5px] text-subtle">
+      <span className="num w-[54px] shrink-0 whitespace-nowrap text-[11px] text-subtle">
         {range}
       </span>
       <span className="whitespace-nowrap text-muted">{label}</span>
