@@ -744,7 +744,7 @@ export function BriefPanel({
               </div>
               <span className="inline-flex items-center gap-1.5 text-[10.5px] text-subtle">
                 <ClaudeLogo className="text-[#d97757]" />
-                <span>Powered by Claude API</span>
+                <span>Powered by Claude</span>
               </span>
             </div>
           </div>
