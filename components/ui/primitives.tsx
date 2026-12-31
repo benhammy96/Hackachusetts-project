@@ -27,17 +27,17 @@ export const Button = React.forwardRef<
       ref={ref}
       data-primary={variant === "primary" ? "" : undefined}
       className={cn(
-        "atlas-action inline-flex items-center justify-center gap-1.5 rounded-[6px] border font-medium",
+        "atlas-action inline-flex items-center justify-center gap-1.5 rounded-[4px] border font-medium",
         "disabled:cursor-not-allowed disabled:opacity-45",
         size === "sm"
           ? "h-8 px-2 text-xs lg:h-(--ui-control) lg:text-(length:--ui-meta)"
           : "h-9 px-3 text-[13px] lg:h-(--ui-control) lg:px-2.5 lg:text-(length:--ui-text)",
         variant === "primary" &&
-          "border-accent bg-accent text-bg hover:bg-[#84e9d8]",
+          "border-accent bg-accent text-bg hover:bg-[#6bcbb9]",
         variant === "default" &&
-          "border-line bg-raised text-fg hover:border-subtle hover:bg-[#1d2a36]",
+          "border-line bg-raised text-fg hover:border-white/15 hover:bg-hover",
         variant === "ghost" &&
-          "border-transparent bg-transparent text-muted hover:bg-raised hover:text-fg",
+          "border-transparent bg-transparent text-muted hover:bg-hover hover:text-fg",
         variant === "danger" &&
           "border-bad/50 bg-bad/10 text-bad hover:bg-bad/20",
         className,
@@ -354,7 +354,7 @@ export function Kbd({
   return (
     <kbd
       className={cn(
-        "num inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-[6px] border border-line bg-raised px-1",
+        "num inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-[3px] border border-line bg-raised px-1",
         "text-[10px] font-medium leading-none text-muted lg:h-4 lg:min-w-4",
         className,
       )}

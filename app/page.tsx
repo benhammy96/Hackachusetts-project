@@ -61,7 +61,7 @@ function Shell() {
   const [panel, setPanel] = React.useState<"map" | "explorer" | "inspector">(
     "map",
   );
-  const [desktopExplorer, setDesktopExplorer] = React.useState(true);
+  const [desktopExplorer, setDesktopExplorer] = React.useState(false);
   const [mobile, setMobile] = React.useState(false);
   const explorerOpen = mobile ? panel === "explorer" : desktopExplorer;
   const toggleExplorer = () => {
@@ -86,17 +86,13 @@ function Shell() {
   // chrome and the on-screen keyboard also trigger ordinary resize events.
   React.useEffect(() => {
     const small = matchMedia("(width < 64rem)");
-    const wide = matchMedia("(width >= 72rem)");
     const check = () => {
       setMobile(small.matches);
-      setDesktopExplorer(wide.matches);
     };
     check();
     small.addEventListener("change", check);
-    wide.addEventListener("change", check);
     return () => {
       small.removeEventListener("change", check);
-      wide.removeEventListener("change", check);
     };
   }, []);
 
@@ -411,7 +407,6 @@ function Shell() {
         explorerOpen={explorerOpen}
         onToggleExplorer={toggleExplorer}
         onOpenCompare={() => setCompareOpen(true)}
-        onOpenProvenance={() => setSourcesOpen(true)}
         onExport={onExport}
         onOpenCommand={() => setCommandOpen(true)}
         onOpenShortcuts={() => setShortcutsOpen(true)}
@@ -429,7 +424,7 @@ function Shell() {
           onClose={toggleExplorer}
         />
         <div className="map-frame flex min-w-0 flex-1 flex-col">
-          <AtlasMap />
+          <AtlasMap onOpenSources={() => setSourcesOpen(true)} />
           {selected && selectedScore && (
             <div className="atlas-reveal flex shrink-0 items-center gap-3 border-t border-line bg-panel px-4 lg:hidden">
               <button

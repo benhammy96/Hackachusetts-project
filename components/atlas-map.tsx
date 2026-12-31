@@ -168,7 +168,11 @@ interface TownInfo {
 // worker bundle in public/vendor so we can point maplibre straight at it.
 setWorkerUrl("/vendor/maplibre-gl-worker.mjs");
 
-export function AtlasMap() {
+export function AtlasMap({
+  onOpenSources,
+}: {
+  onOpenSources?: () => void;
+} = {}) {
   const {
     index,
     loading,
@@ -1157,6 +1161,7 @@ export function AtlasMap() {
         zoom={zoom}
         pitch={view.pitch}
         bearing={view.bearing}
+        onOpenSources={onOpenSources}
       />
     </div>
   );

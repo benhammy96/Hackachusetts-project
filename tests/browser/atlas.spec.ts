@@ -20,8 +20,9 @@ test("rank, inspect, adjust cost, compare, stream a report and export the eviden
   page,
 }) => {
   const detail = inspector(page);
+  await button(page, "Show the site explorer").click();
   await button(page, "Next page").click();
-  await expect(page.getByText(/26–50 of/)).toBeVisible();
+  await expect(page.getByText(/16–30 of/)).toBeVisible();
   await button(page, "Previous page").click();
   await page.keyboard.press("/");
   const search = page.getByPlaceholder("Search by town");

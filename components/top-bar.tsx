@@ -5,7 +5,6 @@ import * as Dialog from "@radix-ui/react-dialog";
 import {
   ChevronDown,
   Columns2,
-  Database,
   Download,
   Droplets,
   Keyboard,
@@ -27,7 +26,6 @@ interface TopBarProps {
   explorerOpen: boolean;
   onToggleExplorer: () => void;
   onOpenCompare: () => void;
-  onOpenProvenance: () => void;
   onExport: () => void;
   onOpenCommand: () => void;
   onOpenShortcuts: () => void;
@@ -110,7 +108,6 @@ export function TopBar({
   explorerOpen,
   onToggleExplorer,
   onOpenCompare,
-  onOpenProvenance,
   onExport,
   onOpenCommand,
   onOpenShortcuts,
@@ -123,15 +120,6 @@ export function TopBar({
 
   const actions = (
     <>
-      <Button
-        variant="ghost"
-        aria-label="Sources"
-        title="Data sources"
-        onClick={onOpenProvenance}
-      >
-        <Database size={15} aria-hidden />
-        <span className="lg:hidden workspace:inline">Sources</span>
-      </Button>
       <Hint
         side="bottom"
         content={

@@ -14,6 +14,7 @@ export function MapStatusBar({
   zoom,
   pitch,
   bearing,
+  onOpenSources,
 }: {
   mode: MapViewMode;
   cursor: { lat: number; lng: number } | null;
@@ -21,6 +22,7 @@ export function MapStatusBar({
   zoom: number;
   pitch: number;
   bearing: number;
+  onOpenSources?: () => void;
 }) {
   const { scoreFor } = useAtlas();
   const result = hoverHex ? scoreFor(hoverHex) : null;
@@ -61,7 +63,7 @@ export function MapStatusBar({
           </span>
         </>
       )}
-      <div className="num ml-auto flex shrink-0 items-center gap-4 text-[11px] text-subtle">
+      <div className="num ml-auto flex shrink-0 items-center gap-3 text-[11px] text-subtle">
         {cursor && (
           <span className="hidden lg:inline">
             {cursor.lat.toFixed(4)}°, {cursor.lng.toFixed(4)}°
@@ -73,6 +75,17 @@ export function MapStatusBar({
             Pitch {Math.round(pitch)}° · Bearing{" "}
             {Math.round((bearing + 360) % 360)}°
           </span>
+        )}
+        {onOpenSources && (
+          <button
+            type="button"
+            onClick={onOpenSources}
+            aria-label="Sources"
+            title="Data sources"
+            className="font-sans text-[11px] text-muted transition-colors hover:text-fg"
+          >
+            Sources
+          </button>
         )}
       </div>
     </div>

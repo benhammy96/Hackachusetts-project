@@ -28,6 +28,8 @@ export interface ExplorerFilters {
   excludeFloodplain: boolean;
   excludeEj: boolean;
   maxGridKm: number | null;
+  minScore: number;
+  maxScore: number;
 }
 
 export type CameraTarget =
@@ -121,6 +123,8 @@ export function AtlasProvider({ children }: { children: React.ReactNode }) {
     excludeFloodplain: false,
     excludeEj: false,
     maxGridKm: null,
+    minScore: 0,
+    maxScore: 10,
   });
 
   const [override, setOverride] = React.useState<Partial<Scenario>>({});
