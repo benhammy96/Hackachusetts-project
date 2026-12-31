@@ -10,12 +10,12 @@ import {
   Copy,
   Crosshair,
   Database,
-  FileText,
   LocateFixed,
   MapPin,
   Navigation,
   Pin,
   ScanSearch,
+  Sparkles,
   Target,
   X,
 } from "lucide-react";
@@ -223,11 +223,12 @@ export function SiteInspector({
           <h2 className="text-[12.5px] font-medium text-fg">Site inspector</h2>
         </div>
         <div className="inspector-scroll flex flex-col p-4 lg:p-(--ui-pad)">
-          <div className="py-3">
-            <h3 className="text-[15px] font-medium tracking-[-0.01em] text-fg">
+          <div className="intro-site py-3 text-center">
+            <SiteGraphic />
+            <h3 className="mt-2.5 text-[15px] font-medium tracking-[-0.01em] text-fg">
               Screen a site
             </h3>
-            <p className="mt-1.5 text-[12px] leading-[1.45] text-muted">
+            <p className="mx-auto mt-1.5 max-w-[260px] text-[12px] leading-[1.45] text-muted">
               Select a map cell or ranked site to inspect screening evidence for{" "}
               {mw} MW under the {LENS_LABEL[lens].toLowerCase()} lens.
             </p>
@@ -801,13 +802,13 @@ export function SiteInspector({
           <div className="flex gap-1.5">
             <Button
               variant="primary"
-              aria-label="Generate brief"
+              aria-label="Examine"
               aria-keyshortcuts="B"
               onClick={onOpenBrief}
               className="h-9 flex-1 whitespace-nowrap px-2 text-[11.5px] lg:h-[27px]"
             >
-              <FileText size={12} aria-hidden />
-              Generate brief
+              <Sparkles size={12} aria-hidden />
+              Examine
               <Kbd className="ml-0.5 border-bg/15 bg-bg/15 text-bg">B</Kbd>
             </Button>
             <Button
@@ -832,6 +833,42 @@ export function SiteInspector({
         </div>
       </Aside>
     </MotionConfig>
+  );
+}
+
+function SiteGraphic() {
+  return (
+    <svg viewBox="0 0 180 110" fill="none" aria-hidden className="mx-auto w-32">
+      <g strokeLinejoin="round">
+        {[24, 12, 0].map((offset, i) => (
+          <g
+            key={offset}
+            transform={`translate(0 ${offset})`}
+            opacity={0.35 + i * 0.3}
+          >
+            <path
+              d="M24 52 90 22 156 52 90 82Z"
+              fill="#142327"
+              stroke="#4ea698"
+              strokeWidth="1.4"
+            />
+            <path
+              d="M46 42 112 72 M68 32 134 62 M134 42 68 72 M112 32 46 62"
+              stroke="#58bfaf"
+              opacity=".4"
+            />
+          </g>
+        ))}
+        <ellipse cx="90" cy="52" rx="17" ry="7" stroke="#58bfaf" />
+        <path
+          d="M90 50C86 46 72 32 72 21a18 18 0 1 1 36 0c0 11-14 25-18 29Z"
+          fill="#58bfaf"
+          stroke="#11161b"
+          strokeWidth="2.5"
+        />
+        <circle cx="90" cy="21" r="6" fill="#11161b" />
+      </g>
+    </svg>
   );
 }
 

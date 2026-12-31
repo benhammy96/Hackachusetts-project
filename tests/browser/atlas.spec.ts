@@ -55,8 +55,9 @@ test("rank, inspect, adjust cost, compare, stream a report and export the eviden
   await expect(dialog).toContainText("Chelsea");
   await expect(dialog.getByText(cost, { exact: true })).toHaveCount(2);
   await page.keyboard.press("Escape");
-  await detail.getByRole("button", { name: /Generate brief/ }).click();
-  await button(page, "For developers").click();
+  await detail.getByRole("button", { name: /Examine/ }).click();
+  await expect(dialog).toContainText("For developers");
+  await dialog.getByRole("button", { name: /Screening report/ }).click();
   await expect(button(page, "Copy")).toBeEnabled();
   await expect(dialog).toContainText(cost);
   await expect(dialog).toContainText("Atlas scoring engine");
@@ -103,6 +104,7 @@ test("layers, keyboard commands, exclusions, alternatives and a disconnected bri
   await page.route("**/api/brief", (route) => route.abort());
   await page.keyboard.press("b");
   await expect(page.getByRole("dialog")).toContainText("Ludlow");
+  await page.getByRole("dialog").getByRole("button", { name: /Screening report/ }).click();
   await expect(button(page, "Copy")).toBeEnabled();
   await page.keyboard.press("Escape");
   await page.keyboard.press("r");

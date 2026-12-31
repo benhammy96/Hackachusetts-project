@@ -166,7 +166,6 @@ export function TopBar({
         <Button
           variant="ghost"
           onClick={onToggleExplorer}
-          title={explorerLabel + " ([)"}
           aria-label={explorerLabel}
           aria-expanded={explorerOpen}
           className="ml-1 hidden size-(--ui-control) px-0 lg:flex lg:px-0"
