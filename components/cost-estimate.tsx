@@ -2,18 +2,18 @@
 
 import * as React from "react";
 import * as Slider from "@radix-ui/react-slider";
-
-import { ExternalLink } from "lucide-react";
+import { ChevronRight, ExternalLink } from "lucide-react";
 import { useAtlas } from "./atlas-provider";
-import { Separator, StatusTag } from "./ui/primitives";
 import { InfoDot } from "./ui/info";
 import { COST_LIMITS, estimate, sensitivity } from "@/lib/economics";
+import { AnimatedNumber, Disclosure } from "./ui/motion";
 import { fmtMwh, fmtTonnes, fmtUsd, fmtUsdPerKwh } from "@/lib/format";
+import { cn } from "@/lib/utils";
 
 /**
- * Modelled operating cost and footprint. Every figure here is derived, so the
+ * Modeled operating cost and footprint. Every figure here is derived, so the
  * panel states its inputs inline and separates a measured price from a scenario
- * assumption (UI_DESIGN.md section 12).
+ * assumption.
  */
 export function CostEstimate() {
   const {
@@ -24,6 +24,9 @@ export function CostEstimate() {
     mw,
     cooling,
   } = useAtlas();
+  const [assumptionsOpen, setAssumptionsOpen] = React.useState(false);
+  const assumptionsId = React.useId();
+
   if (!assumptions || !scenario) return null;
 
   const band = sensitivity(scenario, assumptions);
@@ -36,28 +39,29 @@ export function CostEstimate() {
     { name: "Central", usd: central.annualElectricityUsd },
     { name: "High", usd: band.high.annualElectricityUsd },
   ];
+  const maxUsd = Math.max(...chartData.map((d) => d.usd));
 
   return (
     <div className="space-y-3">
-      <div className="flex items-baseline justify-between">
-        <h4 className="eyebrow">Operating scenario</h4>
-        <StatusTag status="modeled" />
+      <div className="flex items-baseline justify-between border-b border-line/70 pb-1.5">
+        <h4 className="text-[11.5px] font-medium text-fg">Operating scenario</h4>
+        <span className="text-[11px] text-subtle">Modeled</span>
       </div>
 
-      <dl className="grid grid-cols-2 gap-2">
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-2.5">
         <Metric
           label="Annual electricity"
-          value={fmtUsd(central.annualElectricityUsd)}
+          value={<AnimatedNumber value={central.annualElectricityUsd} format={fmtUsd} />}
           sub={`${fmtUsd(band.low.annualElectricityUsd)} – ${fmtUsd(band.high.annualElectricityUsd)}`}
         />
         <Metric
           label="Facility energy"
-          value={fmtMwh(central.annualFacilityMwh)}
+          value={<AnimatedNumber value={central.annualFacilityMwh} format={fmtMwh} />}
           sub={`at PUE ${scenario.pue.toFixed(2)}`}
         />
         <Metric
           label="Location-based CO2e"
-          value={fmtTonnes(central.annualTco2e)}
+          value={<AnimatedNumber value={central.annualTco2e} format={fmtTonnes} />}
           sub={`${carbon.value} kg/MWh, eGRID`}
         />
         <Metric
@@ -65,40 +69,40 @@ export function CostEstimate() {
           value={
             central.annualWaterLiters > 0
               ? `${central.annualWaterMillionGal.toFixed(0)}M gal`
-              : "Negligible on site"
+              : "Negligible"
           }
           sub={
             cooling === "evaporative"
               ? `WUE ${scenario.wueLitersPerKwh} L/kWh`
-              : "closed-loop / air design"
+              : "Closed-loop / air"
           }
         />
       </dl>
 
-      <div className="space-y-1.5">
+      <div className="space-y-1.5 border-t border-line/60 pt-2.5">
         {chartData.map(({ name, usd }) => (
-          <div className="flex items-center gap-2 text-xs" key={name}>
-            <span className="w-12 text-muted">{name}</span>
-            <div className="flex-1">
+          <div className="flex items-center gap-2 text-[11.5px]" key={name}>
+            <span className="w-12 text-subtle">{name}</span>
+            <div className="h-[4px] flex-1 overflow-hidden rounded-full bg-[#1c2834]">
               <div
-                className={`h-2 rounded-sm ${name === "Central" ? "bg-accent" : "bg-subtle/50"}`}
-                style={{
-                  width: `${(100 * usd) / Math.max(...chartData.map((d) => d.usd))}%`,
-                }}
+                className={`atlas-bar h-full rounded-full ${
+                  name === "Central" ? "bg-accent/82" : "bg-subtle/45"
+                }`}
+                style={{ transform: `scaleX(${usd / maxUsd})` }}
               />
             </div>
-            <span className="num w-16 text-right">{fmtUsd(usd)}</span>
+            <span className="tabular-nums w-14 text-right font-medium text-fg">
+              <AnimatedNumber value={usd} format={fmtUsd} />
+            </span>
           </div>
         ))}
-        <p className="text-[10px] text-subtle">
+        <p className="pt-0.5 text-[11px] leading-[1.4] text-subtle">
           Annual electricity spend, USD. Range spans PUE {band.pueRange[0]}–
           {band.pueRange[1]} and price ±20%.
         </p>
       </div>
 
-      <Separator />
-
-      <div className="space-y-2.5">
+      <div className="space-y-1 border-t border-line/60 pt-2">
         <ScenarioSlider
           label="PUE"
           value={scenario.pue}
@@ -120,68 +124,112 @@ export function CostEstimate() {
           format={(v) => v.toLocaleString("en-US")}
           onChange={(hours) => setScenarioOverride({ hours })}
         />
+        <div className="pt-1">
+          <button
+            type="button"
+            onClick={resetScenario}
+            className="text-[11.5px] font-medium text-sky-400 transition-colors hover:text-sky-300 hover:underline"
+          >
+            Reset cost inputs
+          </button>
+        </div>
       </div>
 
-      <button
-        onClick={resetScenario}
-        className="text-xs font-medium text-accent hover:underline"
-      >
-        Reset cost inputs
-      </button>
-
-      <div className="rounded-[6px] border border-line bg-raised/50 p-2">
-        <div className="mb-1 flex items-center gap-1.5">
-          <span className="eyebrow">Assumptions behind these figures</span>
+      <div className="border-t border-line/60 pt-1.5">
+        <div className="flex items-center justify-between gap-2">
+          <button
+            type="button"
+            aria-expanded={assumptionsOpen}
+            aria-controls={assumptionsId}
+            onClick={() => setAssumptionsOpen((v) => !v)}
+            className="-mx-1.5 flex min-h-[28px] flex-1 items-center gap-1.5 rounded-[4px] px-1.5 text-left text-[11.5px] font-medium text-muted transition-colors hover:bg-raised/70 hover:text-fg"
+          >
+            <ChevronRight
+              size={11}
+              aria-hidden
+              className={cn(
+                "shrink-0 text-subtle/85 transition-transform duration-150",
+                assumptionsOpen && "rotate-90 text-muted",
+              )}
+            />
+            <span>Assumptions</span>
+          </button>
           <InfoDot
-            content={
-              <>
-                Changing a scenario input changes the derived figures above. It
-                never changes a measured value in the evidence table.
-              </>
-            }
+            side="left"
+            label="About cost assumptions"
+            content="Adjusting scenario inputs updates the modeled cost outputs above and does not alter measured site evidence."
           />
         </div>
-        <ul className="space-y-1 text-[10.5px] leading-snug text-subtle">
-          <li>
-            <span className="text-muted">IT load</span> {mw} MW, treated as IT
-            load rather than total site demand, for{" "}
-            {scenario.hours.toLocaleString("en-US")} h/yr.
-          </li>
-          <li>
-            <span className="text-muted">Price</span>{" "}
-            {fmtUsdPerKwh(price.value)} — {price.label}
-            {price.period ? `, ${price.period}` : ""}.{" "}
-            <a
-              href={price.source_url}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-0.5 text-accent hover:underline"
-            >
-              {price.source}
-              <ExternalLink size={8} aria-hidden />
-            </a>
-          </li>
-          <li>
-            <span className="text-muted">Carbon</span> {carbon.label}.{" "}
-            <a
-              href={carbon.source_url}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-0.5 text-accent hover:underline"
-            >
-              {carbon.source}
-              <ExternalLink size={8} aria-hidden />
-            </a>
-          </li>
-          <li className="text-warn/80">{price.caveat}</li>
-          <li className="text-warn/80">{carbon.caveat}</li>
-          <li>
-            Build cost of {fmtUsd(estimate(scenario).constructionUsd)} at{" "}
-            {fmtUsd(scenario.constructionUsdPerMw)}/MW is an illustrative
-            placeholder for comparing sites, not a project estimate. Land and
-            interconnection are excluded.
-          </li>
-        </ul>
+
+        <Disclosure id={assumptionsId} open={assumptionsOpen}>
+          <div className="space-y-2 pb-1 pl-[18px] pr-0.5 pt-1.5 text-[11px] leading-[1.45]">
+            <dl className="divide-y divide-line/40">
+              <div className="flex items-baseline justify-between gap-3 py-1 first:pt-0">
+                <dt className="text-subtle">IT load</dt>
+                <dd className="tabular-nums text-right text-muted">
+                  {mw} MW · {scenario.hours.toLocaleString("en-US")} h/yr
+                </dd>
+              </div>
+              <div className="py-1">
+                <div className="flex items-baseline justify-between gap-3">
+                  <dt className="text-subtle">Price baseline</dt>
+                  <dd className="tabular-nums text-right text-muted">
+                    {fmtUsdPerKwh(price.value)}
+                  </dd>
+                </div>
+                <p className="mt-0.5 text-subtle">
+                  {price.label}
+                  {price.period ? `, ${price.period}` : ""}.{" "}
+                  <a
+                    href={price.source_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-0.5 text-sky-400 transition-colors hover:text-sky-300 hover:underline"
+                  >
+                    {price.source}
+                    <ExternalLink size={8} aria-hidden />
+                  </a>
+                </p>
+              </div>
+              <div className="py-1">
+                <div className="flex items-baseline justify-between gap-3">
+                  <dt className="text-subtle">Grid carbon</dt>
+                  <dd className="tabular-nums text-right text-muted">
+                    {carbon.value} kg/MWh
+                  </dd>
+                </div>
+                <p className="mt-0.5 text-subtle">
+                  {carbon.label}.{" "}
+                  <a
+                    href={carbon.source_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-0.5 text-sky-400 transition-colors hover:text-sky-300 hover:underline"
+                  >
+                    {carbon.source}
+                    <ExternalLink size={8} aria-hidden />
+                  </a>
+                </p>
+              </div>
+              <div className="py-1">
+                <div className="flex items-baseline justify-between gap-3">
+                  <dt className="text-subtle">Illustrative build</dt>
+                  <dd className="tabular-nums text-right text-muted">
+                    {fmtUsd(estimate(scenario).constructionUsd)}
+                  </dd>
+                </div>
+                <p className="mt-0.5 text-subtle">
+                  {fmtUsd(scenario.constructionUsdPerMw)}/MW benchmark for
+                  comparison only; excludes land and interconnection.
+                </p>
+              </div>
+            </dl>
+            <div className="space-y-1 border-t border-line/40 pt-1.5 text-subtle">
+              <p>{price.caveat}</p>
+              <p>{carbon.caveat}</p>
+            </div>
+          </div>
+        </Disclosure>
       </div>
     </div>
   );
@@ -193,14 +241,16 @@ function Metric({
   sub,
 }: {
   label: string;
-  value: string;
+  value: React.ReactNode;
   sub?: string;
 }) {
   return (
-    <div className="rounded-[6px] border border-line bg-raised/40 px-2 py-1.5">
-      <dt className="eyebrow">{label}</dt>
-      <dd className="num mt-0.5 text-[14px] font-semibold text-fg">{value}</dd>
-      {sub && <dd className="text-[11px] text-subtle">{sub}</dd>}
+    <div className="min-w-0">
+      <dt className="text-[11px] text-subtle">{label}</dt>
+      <dd className="tabular-nums mt-0.5 text-[13px] font-medium leading-tight text-fg">
+        {value}
+      </dd>
+      {sub && <dd className="mt-0.5 text-[11px] text-subtle/90">{sub}</dd>}
     </div>
   );
 }
@@ -224,24 +274,24 @@ function ScenarioSlider({
 }) {
   return (
     <div className="flex items-center gap-2">
-      <span className="w-[54px] shrink-0 text-[11px] text-muted">{label}</span>
+      <span className="w-[54px] shrink-0 text-[11.5px] text-muted">{label}</span>
       <Slider.Root
         value={[value]}
         min={min}
         max={max}
         step={step}
         onValueChange={([v]) => onChange(v)}
-        className="relative flex h-8 min-w-0 flex-1 touch-none items-center"
+        className="relative flex h-7 min-w-0 flex-1 touch-none items-center lg:h-7"
       >
-        <Slider.Track className="relative h-[3px] w-full grow rounded-full bg-[#1b2631]">
-          <Slider.Range className="absolute h-full rounded-full bg-accent/70" />
+        <Slider.Track className="relative h-[3px] w-full grow rounded-full bg-[#1c2834]">
+          <Slider.Range className="absolute h-full rounded-full bg-accent/75" />
         </Slider.Track>
         <Slider.Thumb
           aria-label={label}
-          className="block size-4 rounded-full border border-accent bg-panel focus-visible:outline-2 focus-visible:outline-accent"
+          className="block size-3.5 rounded-full border border-accent bg-panel transition-transform hover:scale-110 focus-visible:outline-2 focus-visible:outline-accent"
         />
       </Slider.Root>
-      <span className="num w-[78px] shrink-0 text-right text-[11px] text-fg">
+      <span className="tabular-nums w-[72px] shrink-0 text-right text-[11.5px] text-fg">
         {format(value)}
       </span>
     </div>

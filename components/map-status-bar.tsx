@@ -29,7 +29,7 @@ export function MapStatusBar({
       role="status"
       aria-live="off"
       aria-label="Map status"
-      className="flex h-9 shrink-0 items-center gap-3 border-t border-line bg-panel px-4 text-xs text-muted"
+      className="flex h-9 shrink-0 items-center gap-3 border-t border-line bg-panel px-4 text-xs text-muted lg:h-7 lg:px-(--ui-pad) lg:text-(length:--ui-meta)"
     >
       {hoverHex && result ? (
         <>

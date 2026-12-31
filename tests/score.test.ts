@@ -9,10 +9,82 @@ import {
   landReadinessFactor,
   residentsFactor,
   score,
+  scoreEvidence,
   waterFactor,
 } from "../lib/score";
 import { BONUS, FACTORS, LAND_READINESS, presetFor } from "../lib/weights";
 import { makeHex } from "./fixtures";
+
+describe("inspector score evidence", () => {
+  const run = (hex: ReturnType<typeof makeHex>) =>
+    score({ hex, mw: 100, cooling: "evaporative", lens: "resident" });
+
+  it("allocates the full 10 points to measured factors only", () => {
+    const result = run(makeHex({ pop_1km: 5000, in_ej: true }));
+    const evidence = scoreEvidence(result);
+    expect(evidence.missing.map((f) => f.key)).toEqual(["fiber", "water"]);
+    expect(evidence.limits.map((f) => f.key)).toEqual([
+      "residents",
+      "environmental_justice",
+    ]);
+    expect(evidence.buildability[0].points?.possible).toBe(4.375);
+    expect(evidence.buildability[2].points).toBeNull();
+    expect(evidence.community[0].points).toEqual({ earned: 0, possible: 3.75 });
+    for (const group of [evidence.buildability, evidence.community]) {
+      expect(
+        group.reduce((sum, row) => sum + (row.points?.possible ?? 0), 0),
+      ).toBeCloseTo(10);
+    }
+  });
+
+  it("uses the same calculation for both endpoints and omits the range for complete data", () => {
+    const hex = makeHex({ developed_frac_1km: 0.8, brownfield: true });
+    const low = run({ ...hex, d_fiber_km: 20, water_stress: 1 });
+    const high = run({
+      ...hex,
+      d_fiber_km: 0,
+      water_stress: 0,
+      d_dw_zone2_km: 5,
+    });
+    // Evaporative cooling lowers even the best measured water value by 0.1.
+    // Use a design with no water penalty for the endpoint comparison.
+    const closed = (cell: typeof hex) =>
+      score({ hex: cell, mw: 100, cooling: "closed_loop", lens: "resident" });
+    const partial = closed(hex);
+    expect(scoreEvidence(partial).range).toEqual({
+      low: closed({ ...hex, d_fiber_km: 20, water_stress: 1 }).score,
+      high: closed({ ...hex, d_fiber_km: 0, water_stress: 0 }).score,
+    });
+    expect(scoreEvidence(low).range).toBeNull();
+    expect(scoreEvidence(high).missing).toHaveLength(0);
+  });
+
+  it("keeps fully missing scores unknown and hard exclusions fixed at zero", () => {
+    const hex = makeHex({
+      land_class: null,
+      d_tx115_km: null,
+      d_clean_km: null,
+      pop_1km: null,
+      d_ej_km: null,
+      flood_500yr: null,
+      coastal_slr: null,
+    });
+    const result = run(hex);
+    const evidence = scoreEvidence(result);
+    expect(result.score).toBeNull();
+    expect(evidence.missing).toHaveLength(8);
+    expect(evidence.range).toEqual({ low: 0, high: 10 });
+    expect(evidence.limits).toHaveLength(0);
+    expect(
+      [...evidence.buildability, ...evidence.community].every(
+        (row) => row.points === null,
+      ),
+    ).toBe(true);
+    const excluded = run({ ...hex, excluded: true });
+    expect(excluded.score).toBe(0);
+    expect(scoreEvidence(excluded).range).toBeNull();
+  });
+});
 
 describe("clamp01", () => {
   it("bounds to [0,1]", () => {

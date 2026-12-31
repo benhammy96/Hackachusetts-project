@@ -177,7 +177,7 @@ export function SiteCompare({
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-40 bg-black/55" />
+        <Dialog.Overlay className="atlas-overlay fixed inset-0 z-40 bg-black/55" />
         <Dialog.Content className="fixed left-1/2 top-1/2 z-50 flex max-h-[86vh] w-[min(900px,94vw)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-[10px] border border-line bg-panel shadow-2xl outline-none">
           <div className="flex shrink-0 items-start justify-between gap-3 border-b border-line px-4 py-3">
             <div>

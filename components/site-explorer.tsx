@@ -24,9 +24,10 @@ import {
   Skeleton,
   Toggle,
 } from "./ui/primitives";
+import { AnimatedNumber, Disclosure, useRankedRows } from "./ui/motion";
 import { Hint, InfoDot } from "./ui/info";
 import { gridKm, rankSites, type RankedSite } from "@/lib/alternatives";
-import { fmtKm, fmtScore, titleCase } from "@/lib/format";
+import { fmtKm, titleCase } from "@/lib/format";
 import { LAND_CLASS_LABEL, presetFor } from "@/lib/weights";
 import type { HexRecord, LandClass } from "@/lib/types";
 
@@ -132,7 +133,7 @@ export function SiteExplorer({
       >
         <Tabs.List
           aria-label="Explorer views"
-          className="flex h-13 shrink-0 items-stretch gap-3 border-b border-line px-4"
+          className="flex h-13 shrink-0 items-stretch gap-3 border-b border-line px-4 lg:h-[42px] lg:gap-2 lg:px-2.5"
         >
           <TabTrigger value="ranked">
             <ListOrdered size={16} aria-hidden />
@@ -141,14 +142,17 @@ export function SiteExplorer({
           <TabTrigger value="pinned">
             <Pin size={14} aria-hidden />
             Pinned
-            <span className="num rounded-md bg-raised px-1.5 py-0.5 text-[11px] text-muted">
+            <span
+              key={pinned.length}
+              className="atlas-reveal num rounded-md bg-raised px-1.5 py-0.5 text-[11px] text-muted"
+            >
               {pinned.length}/3
             </span>
           </TabTrigger>
           <Button
             variant="ghost"
             aria-label="Close explorer"
-            className="ml-auto hidden size-9 self-center px-0 lg:flex xl:hidden"
+            className="ml-auto hidden size-9 self-center px-0 lg:flex workspace:hidden"
             onClick={onClose}
           >
             <X size={16} />
@@ -182,7 +186,7 @@ function TabTrigger({
   return (
     <Tabs.Trigger
       value={value}
-      className="-mb-px flex items-center gap-1.5 border-b-2 border-transparent px-1 text-[13px] font-semibold text-muted transition-colors duration-100 hover:text-fg data-[state=active]:border-accent data-[state=active]:text-accent"
+      className="-mb-px flex items-center gap-1.5 border-b-2 border-transparent px-1 text-[13px] font-semibold lg:text-(length:--ui-text) whitespace-nowrap text-muted transition-colors duration-100 hover:text-fg data-[state=active]:border-accent data-[state=active]:text-accent"
     >
       {children}
     </Tabs.Trigger>
@@ -256,7 +260,22 @@ function RankedView({ onInspect }: { onInspect: () => void }) {
 
   const pages = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE));
   const current = Math.min(page, pages - 1);
-  const rows = sorted.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE);
+  const rows = React.useMemo(
+    () => sorted.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE),
+    [sorted, current],
+  );
+  const body = useRankedRows(rows);
+  const scroller = React.useRef<HTMLDivElement>(null);
+
+  React.useLayoutEffect(() => {
+    if (scroller.current && rows.length) scroller.current.scrollTop = 0;
+  }, [rows]);
+
+  React.useEffect(() => {
+    if (!selected || !scroller.current?.clientHeight) return;
+    const active = body.current?.querySelector<HTMLElement>('[aria-current="true"]');
+    active?.scrollIntoView({ block: "nearest", behavior: "auto" });
+  }, [selected, body]);
 
   const toggleSort = (key: SortKey) =>
     setSort((s) =>
@@ -325,7 +344,7 @@ function RankedView({ onInspect }: { onInspect: () => void }) {
   return (
     <>
       {/* Search */}
-      <div className="flex shrink-0 gap-2 p-3">
+      <div className="flex shrink-0 gap-2 p-3 lg:gap-(--ui-gap) lg:p-2.5">
         <label className="relative block min-w-0 flex-1">
           <span className="sr-only">Search by municipality</span>
           <Search
@@ -344,7 +363,7 @@ function RankedView({ onInspect }: { onInspect: () => void }) {
               }
             }}
             placeholder="Search by town"
-            className="h-10 w-full rounded-lg border border-line bg-bg/60 pl-9 pr-8 text-[13px] text-fg placeholder:text-subtle hover:border-subtle"
+            className="atlas-focus h-10 lg:h-8 lg:text-(length:--ui-text) w-full rounded-lg border border-line bg-bg/60 pl-9 pr-8 text-[13px] text-fg placeholder:text-subtle hover:border-subtle"
           />
           {filters.query ? (
             <button
@@ -366,7 +385,7 @@ function RankedView({ onInspect }: { onInspect: () => void }) {
           title="Filter by land, flood risk, EJ and grid distance"
           aria-expanded={showFilters}
           aria-controls="explorer-filters"
-          className="relative grid size-10 place-items-center rounded-lg border border-line bg-raised text-muted hover:text-fg aria-expanded:border-accent/60 aria-expanded:text-accent"
+          className="atlas-action relative grid size-10 lg:size-8 place-items-center rounded-lg border border-line bg-raised text-muted hover:text-fg aria-expanded:border-accent/60 aria-expanded:text-accent"
         >
           <SlidersHorizontal size={17} aria-hidden />
           {chips.length > 0 && (
@@ -392,11 +411,11 @@ function RankedView({ onInspect }: { onInspect: () => void }) {
             className="flex flex-wrap gap-1 px-2 pb-2"
           >
             {chips.map((c) => (
-              <li key={c.key}>
+              <li key={c.key} className="atlas-reveal">
                 <button
                   onClick={c.clear}
                   aria-label={`Remove filter: ${c.label}`}
-                  className="flex h-5 items-center gap-1 rounded-[6px] border border-accent/40 bg-accent-muted px-1.5 text-[10px] text-accent hover:border-accent"
+                  className="atlas-action flex h-5 items-center gap-1 rounded-[6px] border border-accent/40 bg-accent-muted px-1.5 text-[10px] text-accent hover:border-accent"
                 >
                   {c.label}
                   <X size={10} aria-hidden />
@@ -406,11 +425,8 @@ function RankedView({ onInspect }: { onInspect: () => void }) {
           </ul>
         )}
 
-        {showFilters && (
-          <div
-            id="explorer-filters"
-            className="border-t border-line px-2 pb-2 pt-1.5"
-          >
+        <Disclosure id="explorer-filters" open={showFilters}>
+          <div className="border-t border-line px-2 pb-2 pt-1.5">
             <div className="mb-1 flex items-center gap-1.5">
               <span className="eyebrow">Land class, 2016</span>
               <InfoDot
@@ -431,7 +447,7 @@ function RankedView({ onInspect }: { onInspect: () => void }) {
                     key={c}
                     onClick={() => toggleLand(c)}
                     aria-pressed={on}
-                    className={`h-6 rounded-[6px] border px-2 text-[11px] transition-colors ${
+                    className={`atlas-action h-6 rounded-[6px] border px-2 text-[11px] ${
                       on
                         ? "border-accent/60 bg-accent-muted text-accent"
                         : "border-line bg-raised/50 text-muted hover:border-subtle"
@@ -484,23 +500,26 @@ function RankedView({ onInspect }: { onInspect: () => void }) {
               </span>
             </div>
           </div>
-        )}
+        </Disclosure>
       </div>
 
       {/* Results table */}
       <div className="flex min-h-0 flex-1 flex-col border-t border-line">
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        <div
+          ref={scroller}
+          className="atlas-scroll min-h-0 flex-1 overflow-y-auto"
+        >
           <table className="w-full table-fixed border-collapse text-[12px]">
             <caption className="sr-only">
               Screening cells that pass the hard exclusions, ranked by
               suitability at {mw} MW
             </caption>
             <colgroup>
-              <col className="w-[36px]" />
+              <col className="w-[36px] lg:w-[30px]" />
               <col />
-              <col className="w-[47px]" />
-              <col className="w-[64px]" />
-              <col className="w-[62px]" />
+              <col className="w-[47px] lg:w-[42px]" />
+              <col className="w-[64px] lg:w-[53px]" />
+              <col className="w-[62px] lg:w-[52px]" />
             </colgroup>
             <thead className="sticky top-0 z-10 bg-panel">
               <tr className="border-b border-line">
@@ -539,10 +558,10 @@ function RankedView({ onInspect }: { onInspect: () => void }) {
                 />
               </tr>
             </thead>
-            <tbody>
+            <tbody ref={body} className="atlas-results">
               {loading &&
                 Array.from({ length: 14 }).map((_, i) => (
-                  <tr key={i} className="h-11 border-b border-line/50">
+                  <tr key={i} className="h-(--ui-row) border-b border-line/50">
                     <td colSpan={5} className="px-2">
                       <Skeleton className="h-3 w-full" />
                     </td>
@@ -553,7 +572,7 @@ function RankedView({ onInspect }: { onInspect: () => void }) {
                 <tr>
                   <td
                     colSpan={5}
-                    className="px-2.5 py-4 text-[11px] leading-snug text-subtle"
+                    className="atlas-empty px-2.5 py-4 text-[11px] leading-snug text-subtle"
                   >
                     No cell matches these filters. Hard exclusions remove{" "}
                     {excludedCount.toLocaleString()} of{" "}
@@ -564,7 +583,7 @@ function RankedView({ onInspect }: { onInspect: () => void }) {
               )}
 
               {!loading &&
-                rows.map((row) => {
+                rows.map((row, i) => {
                   const isSel = selected?.h3 === row.hex.h3;
                   const go = () => {
                     select(row.hex.h3, { fly: true });
@@ -573,9 +592,10 @@ function RankedView({ onInspect }: { onInspect: () => void }) {
                   return (
                     <tr
                       key={row.hex.h3}
+                      style={{ "--stagger": i } as React.CSSProperties}
                       onClick={go}
                       aria-current={isSel ? "true" : undefined}
-                      className={`h-11 cursor-pointer border-b border-line/50 transition-colors duration-100 ${
+                      className={`h-(--ui-row) cursor-pointer border-b border-line/50 ${
                         isSel ? "bg-accent-muted" : "hover:bg-raised"
                       }`}
                     >
@@ -620,12 +640,12 @@ function RankedView({ onInspect }: { onInspect: () => void }) {
                         title={row.result.band.label}
                       >
                         <span
-                          className="inline-block w-11 rounded-md py-1 text-center"
+                          className="inline-block w-11 rounded-md py-1 lg:w-9 lg:py-0.5 text-center"
                           style={{
                             backgroundColor: row.result.band.color + "19",
                           }}
                         >
-                          {fmtScore(row.result.score)}
+                          <AnimatedNumber value={row.result.score} />
                         </span>
                       </td>
                     </tr>
@@ -636,7 +656,7 @@ function RankedView({ onInspect }: { onInspect: () => void }) {
         </div>
 
         {/* Pagination */}
-        <div className="flex h-11 shrink-0 items-center gap-1 border-t border-line px-3 text-[11px] text-subtle">
+        <div className="flex h-(--ui-row) shrink-0 items-center gap-1 border-t border-line px-3 text-[11px] text-subtle">
           <span className="num">
             {sorted.length === 0
               ? "0 cells"
@@ -651,7 +671,7 @@ function RankedView({ onInspect }: { onInspect: () => void }) {
           <Button
             variant="ghost"
             size="sm"
-            className="size-8 px-0"
+            className="size-8 px-0 lg:size-(--ui-control) lg:px-0"
             onClick={() => setPage(current - 1)}
             disabled={current === 0}
             aria-label="Previous page"
@@ -661,7 +681,7 @@ function RankedView({ onInspect }: { onInspect: () => void }) {
           <Button
             variant="ghost"
             size="sm"
-            className="size-8 px-0"
+            className="size-8 px-0 lg:size-(--ui-control) lg:px-0"
             onClick={() => setPage(current + 1)}
             disabled={current >= pages - 1}
             aria-label="Next page"
@@ -693,7 +713,7 @@ function SortHeader({
   const button = (
     <button
       onClick={() => onSort(k)}
-      className={`inline-flex h-9 w-full items-center gap-0.5 rounded-[6px] ${
+      className={`inline-flex h-9 w-full items-center gap-0.5 lg:h-[30px] rounded-[6px] ${
         align === "left" ? "justify-start" : "justify-end"
       } ${active ? "text-fg" : "text-subtle hover:text-muted"}`}
     >
@@ -786,7 +806,7 @@ function PinnedView({
 
   if (rows.length === 0) {
     return (
-      <div className="px-3 py-4 text-[12px] leading-snug text-muted">
+      <div className="atlas-empty px-3 py-4 text-[12px] leading-snug text-muted">
         <p>Nothing pinned yet.</p>
         <p className="mt-1.5 text-[11px] text-subtle">
           Select a cell and press <Kbd>P</Kbd> or use Pin in the inspector. Pin
@@ -829,7 +849,7 @@ function PinnedView({
               </th>
             </tr>
           </thead>
-          <tbody>
+          <tbody className="atlas-results">
             {rows.map(({ hex, result, gridKm: g }) => {
               const isSel = selected?.h3 === hex.h3;
               return (
@@ -838,7 +858,7 @@ function PinnedView({
                   aria-current={isSel ? "true" : undefined}
                   className={`border-b border-line/50 ${isSel ? "bg-accent-muted" : "hover:bg-raised"}`}
                 >
-                  <td className="px-3 py-2.5">
+                  <td className="px-3 py-2.5 lg:px-2 lg:py-1.5">
                     <button
                       onClick={() => {
                         select(hex.h3, { fly: true });
@@ -864,13 +884,17 @@ function PinnedView({
                     style={{ color: result.band.color }}
                     title={result.band.label}
                   >
-                    {result.excluded ? "0.0" : fmtScore(result.score)}
+                    {result.excluded ? (
+                      "0.0"
+                    ) : (
+                      <AnimatedNumber value={result.score} />
+                    )}
                   </td>
                   <td className="px-1 text-center">
                     <button
                       onClick={() => togglePin(hex.h3)}
                       aria-label={`Unpin ${titleCase(hex.town)}`}
-                      className="inline-flex h-6 w-6 items-center justify-center rounded-[6px] text-subtle hover:bg-raised hover:text-bad"
+                      className="atlas-action inline-flex h-6 w-6 items-center justify-center rounded-[6px] text-subtle hover:bg-raised hover:text-bad"
                     >
                       <X size={12} aria-hidden />
                     </button>

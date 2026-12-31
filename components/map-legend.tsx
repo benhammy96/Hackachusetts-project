@@ -3,6 +3,7 @@
 import * as React from "react";
 import { AlertTriangle, ChevronDown, Layers, WifiOff } from "lucide-react";
 import { useAtlas, type LayerToggles } from "./atlas-provider";
+import { Disclosure } from "./ui/motion";
 import { SegmentedControl, Toggle } from "./ui/primitives";
 import { InfoDot } from "./ui/info";
 import { BANDS, FATAL_BAND } from "@/lib/weights";
@@ -117,10 +118,10 @@ export function MapLegend({
       )}
 
       {layers.hexes && (
-        <div className="score-legend absolute left-4 z-10 max-h-[calc(100%-100px)] overflow-y-auto rounded-lg border border-line bg-panel/95 shadow-sm">
+        <div className="score-legend absolute left-(--ui-pad) z-10 max-h-[calc(100%-100px)] overflow-y-auto rounded-lg border border-line bg-panel/95 shadow-sm">
           <button
             type="button"
-            className="block w-full p-3 text-left"
+            className="block w-full p-3 text-left lg:p-2.5"
             aria-expanded={legendOpen}
             aria-label="Suitability legend"
             onClick={() => {
@@ -132,17 +133,17 @@ export function MapLegend({
               Site suitability
               <ChevronDown
                 size={14}
-                className={legendOpen ? "" : "rotate-180"}
+                className={`transition-transform duration-180 ${legendOpen ? "" : "rotate-180"}`}
                 aria-hidden
               />
             </span>
             {!legendOpen && (
               <>
-                <span className="mt-2 flex w-44 gap-0.5 overflow-hidden rounded-sm">
+                <span className="mt-2 flex w-44 gap-0.5 lg:mt-1.5 lg:w-36 overflow-hidden rounded-sm">
                   {[...BANDS].reverse().map((b) => (
                     <span
                       key={b.key}
-                      className="h-2"
+                      className="h-2 lg:h-1.5"
                       style={{
                         background: b.color,
                         flex: b.key === "avoid" ? 2 : 1,
@@ -157,7 +158,7 @@ export function MapLegend({
               </>
             )}
           </button>
-          {legendOpen && (
+          <Disclosure open={legendOpen}>
             <ul className="space-y-2 px-3 pb-3">
               {BANDS.map((b) => (
                 <LegendRow
@@ -173,18 +174,18 @@ export function MapLegend({
                 label="Excluded · fatal flaw"
               />
             </ul>
-          )}
+          </Disclosure>
         </div>
       )}
 
       {/* View switch and layer control */}
-      <div className="absolute right-4 top-4 z-20 flex flex-col items-end gap-1.5">
-        <div className="flex items-center gap-1.5">
+      <div className="map-tools pointer-events-none absolute right-(--ui-pad) top-(--ui-pad) z-20 flex flex-col items-end gap-1.5">
+        <div className="pointer-events-auto flex items-center gap-1.5">
           <SegmentedControl<MapView>
             label="Map view"
             value={layers.mode3d ? "3d" : "2d"}
             onChange={(v) => setLayer("mode3d", v === "3d")}
-            className="h-10 bg-panel/95"
+            className="h-10 bg-panel/95 lg:h-8 lg:p-0.5"
             options={[
               {
                 value: "2d",
@@ -206,7 +207,7 @@ export function MapLegend({
             }}
             aria-expanded={open}
             aria-controls="map-layer-panel"
-            className={`inline-flex h-10 items-center gap-2 rounded-lg border px-3 text-[13px] font-medium transition-colors duration-100 ${
+            className={`atlas-action inline-flex h-10 items-center gap-2 rounded-lg border px-3 text-[13px] lg:h-8 lg:gap-1.5 lg:px-2 lg:text-(length:--ui-text) font-medium transition-colors duration-100 ${
               open
                 ? "border-subtle bg-raised text-fg"
                 : "border-line bg-panel/95 text-muted hover:border-subtle hover:text-fg"
@@ -227,66 +228,66 @@ export function MapLegend({
           </button>
         </div>
 
-        {open && (
-          <div
-            id="map-layer-panel"
-            className="max-h-[calc(100cqh-80px)] w-[260px] overflow-y-auto rounded-lg border border-line bg-panel p-2 shadow-2xl [&_label]:min-h-10"
-          >
-            <Toggle
-              label="Suitability grid"
-              checked={layers.hexes}
-              onChange={(v) => setLayer("hexes", v)}
-            />
-            <Toggle
-              label="Extrude by score"
-              disabled={!layers.hexes}
-              checked={layers.extrude}
-              onChange={(v) => setLayer("extrude", v)}
-            />
-            <div className="my-1 h-px bg-line" />
-            {OVERLAYS.map((o) => {
-              const st = o.state ? overlayState[o.state] : undefined;
-              const on = layers[o.key];
-              const detail =
-                on && st?.loading
-                  ? "loading"
-                  : on && st?.error
-                    ? "failed"
-                    : undefined;
-              return (
-                <div key={o.key} className="flex items-center gap-1">
-                  <div className="min-w-0 flex-1">
-                    <Toggle
-                      label={o.label}
-                      swatch={o.swatch}
-                      checked={on}
-                      onChange={(v) => setLayer(o.key, v)}
-                      detail={detail}
-                    />
-                  </div>
-                  <InfoDot
-                    side="left"
-                    content={o.note}
-                    label={`About ${o.label}`}
+        <div
+          id="map-layer-panel"
+          data-open={open}
+          inert={!open}
+          className="atlas-popup absolute right-0 top-full mt-1.5 max-h-[calc(100cqh-80px)] w-[260px] lg:w-[228px] overflow-y-auto rounded-lg border border-line bg-panel p-2 shadow-2xl [&_label]:min-h-10 lg:[&_label]:min-h-8"
+        >
+          <Toggle
+            label="Suitability grid"
+            checked={layers.hexes}
+            onChange={(v) => setLayer("hexes", v)}
+          />
+          <Toggle
+            label="Extrude by score"
+            disabled={!layers.hexes}
+            checked={layers.extrude}
+            onChange={(v) => setLayer("extrude", v)}
+          />
+          <div className="my-1 h-px bg-line" />
+          {OVERLAYS.map((o) => {
+            const st = o.state ? overlayState[o.state] : undefined;
+            const on = layers[o.key];
+            const detail =
+              on && st?.loading
+                ? "loading"
+                : on && st?.error
+                  ? "failed"
+                  : undefined;
+            return (
+              <div key={o.key} className="flex items-center gap-1">
+                <div className="min-w-0 flex-1">
+                  <Toggle
+                    label={o.label}
+                    swatch={o.swatch}
+                    checked={on}
+                    onChange={(v) => setLayer(o.key, v)}
+                    detail={detail}
                   />
                 </div>
-              );
-            })}
-            {OVERLAYS.some(
-              (o) => o.state && layers[o.key] && overlayState[o.state!].error,
-            ) && (
-              <p className="mt-1 flex items-start gap-1.5 px-1.5 pb-1 text-[10px] leading-snug text-warn">
-                <AlertTriangle
-                  size={11}
-                  className="mt-px shrink-0"
-                  aria-hidden
+                <InfoDot
+                  side="left"
+                  content={o.note}
+                  label={`About ${o.label}`}
                 />
-                An overlay failed to load. Scores are unaffected — they come
-                from the grid file, not the overlays.
-              </p>
-            )}
-          </div>
-        )}
+              </div>
+            );
+          })}
+          {OVERLAYS.some(
+            (o) => o.state && layers[o.key] && overlayState[o.state!].error,
+          ) && (
+            <p className="mt-1 flex items-start gap-1.5 px-1.5 pb-1 text-[10px] leading-snug text-warn">
+              <AlertTriangle
+                size={11}
+                className="mt-px shrink-0"
+                aria-hidden
+              />
+              An overlay failed to load. Scores are unaffected — they come
+              from the grid file, not the overlays.
+            </p>
+          )}
+        </div>
       </div>
     </div>
   );

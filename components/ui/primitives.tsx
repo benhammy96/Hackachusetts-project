@@ -1,6 +1,8 @@
 "use client";
 
 import * as React from "react";
+import * as RSelect from "@radix-ui/react-select";
+import { Check, ChevronDown } from "lucide-react";
 import * as RSwitch from "@radix-ui/react-switch";
 import * as RSeparator from "@radix-ui/react-separator";
 import { cn } from "@/lib/utils";
@@ -23,10 +25,13 @@ export const Button = React.forwardRef<
   return (
     <button
       ref={ref}
+      data-primary={variant === "primary" ? "" : undefined}
       className={cn(
-        "inline-flex items-center justify-center gap-1.5 rounded-[6px] border font-medium",
-        "transition-colors duration-100 disabled:cursor-not-allowed disabled:opacity-45",
-        size === "sm" ? "h-8 px-2 text-xs" : "h-9 px-3 text-[13px]",
+        "atlas-action inline-flex items-center justify-center gap-1.5 rounded-[6px] border font-medium",
+        "disabled:cursor-not-allowed disabled:opacity-45",
+        size === "sm"
+          ? "h-8 px-2 text-xs lg:h-(--ui-control) lg:text-(length:--ui-meta)"
+          : "h-9 px-3 text-[13px] lg:h-(--ui-control) lg:px-2.5 lg:text-(length:--ui-text)",
         variant === "primary" &&
           "border-accent bg-accent text-bg hover:bg-[#84e9d8]",
         variant === "default" &&
@@ -101,7 +106,7 @@ export function SegmentedControl<T extends string | number>({
             title={o.hint}
             onClick={() => onChange(o.value)}
             className={cn(
-              "h-full whitespace-nowrap rounded-[5px] px-2.5 text-[13px] font-medium transition-colors duration-100",
+              "atlas-action h-full whitespace-nowrap rounded-[5px] px-2.5 text-[13px] lg:px-2 lg:text-(length:--ui-text) font-medium",
               active
                 ? "bg-accent-muted text-accent"
                 : "text-muted hover:bg-raised hover:text-fg",
@@ -122,44 +127,65 @@ export function Select<T extends string>({
   onChange,
   options,
   label,
+  icon,
   className,
 }: {
   value: T;
   onChange: (v: T) => void;
-  options: { value: T; label: string }[];
+  options: { value: T; label: string; hint?: string }[];
   label: string;
+  icon: React.ReactNode;
   className?: string;
 }) {
   return (
-    <label className={cn("relative inline-flex items-center", className)}>
-      <span className="sr-only">{label}</span>
-      <select
-        value={value}
-        onChange={(e) => onChange(e.target.value as T)}
+    <RSelect.Root value={value} onValueChange={onChange}>
+      <RSelect.Trigger
+        aria-label={label}
         className={cn(
-          "h-9 appearance-none rounded-lg border border-line bg-raised pl-2.5 pr-7",
-          "text-[13px] text-fg transition-colors hover:border-subtle",
+          "atlas-action flex h-11 w-full items-center gap-2 rounded-lg border border-line bg-raised px-3 text-base text-fg lg:h-(--ui-control) lg:w-[126px] lg:gap-1.5 lg:px-2 lg:text-(length:--ui-text)",
+          "hover:border-subtle data-[state=open]:border-accent",
+          className,
         )}
       >
-        {options.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-          </option>
-        ))}
-      </select>
-      <svg
-        aria-hidden
-        viewBox="0 0 12 12"
-        className="pointer-events-none absolute right-2 h-3 w-3 text-subtle"
-      >
-        <path
-          d="M2.5 4.5 6 8l3.5-3.5"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.4"
-        />
-      </svg>
-    </label>
+        {icon}
+        <span key={value} className="atlas-select-value">
+          <RSelect.Value />
+        </span>
+        <RSelect.Icon asChild>
+          <ChevronDown
+            size={14}
+            className="atlas-select-arrow ml-auto text-subtle"
+            aria-hidden
+          />
+        </RSelect.Icon>
+      </RSelect.Trigger>
+      <RSelect.Portal>
+        <RSelect.Content
+          position="popper"
+          sideOffset={6}
+          collisionPadding={12}
+          aria-label={label}
+          onKeyDown={(event) => event.stopPropagation()}
+          className="atlas-popup z-[60] w-[var(--radix-select-trigger-width)] max-h-[var(--radix-select-content-available-height)] overflow-hidden rounded-lg border border-line bg-panel shadow-lg"
+        >
+          <RSelect.Viewport className="p-1">
+            {options.map((option) => (
+              <RSelect.Item
+                key={option.value}
+                value={option.value}
+                title={option.hint}
+                className="atlas-select-option flex h-11 cursor-pointer items-center justify-between rounded-md px-2.5 text-base font-medium text-muted outline-none data-[highlighted]:bg-raised data-[highlighted]:text-fg data-[state=checked]:bg-accent-muted data-[state=checked]:text-accent lg:h-(--ui-control) lg:px-2 lg:text-(length:--ui-text)"
+              >
+                <RSelect.ItemText>{option.label}</RSelect.ItemText>
+                <RSelect.ItemIndicator className="atlas-select-indicator">
+                  <Check size={15} aria-hidden />
+                </RSelect.ItemIndicator>
+              </RSelect.Item>
+            ))}
+          </RSelect.Viewport>
+        </RSelect.Content>
+      </RSelect.Portal>
+    </RSelect.Root>
   );
 }
 
@@ -226,16 +252,18 @@ export function Bar({
   return (
     <div
       className={cn(
-        "h-1.5 w-full overflow-hidden rounded-full bg-[#1b2631]",
+        "score-track h-1 w-full rounded-full bg-[#21313f]",
         className,
       )}
       role="presentation"
+      data-missing={value === null}
+      data-zero={value === 0}
     >
       {value !== null && (
         <div
-          className="h-full rounded-full transition-[width] duration-200"
+          className="atlas-bar h-full rounded-full"
           style={{
-            width: `${pct}%`,
+            transform: `scaleX(${pct / 100})`,
             background: color ?? "var(--color-accent)",
           }}
         />
@@ -292,7 +320,7 @@ export function Toggle({
       >
         <RSwitch.Thumb
           className={cn(
-            "block h-[10px] w-[10px] translate-x-[2px] rounded-full transition-transform duration-100",
+            "block h-[10px] w-[10px] translate-x-[2px] rounded-full transition-transform duration-180 ease-out",
             checked ? "translate-x-[13px] bg-accent" : "bg-subtle",
           )}
         />
@@ -327,7 +355,7 @@ export function Kbd({
     <kbd
       className={cn(
         "num inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-[6px] border border-line bg-raised px-1",
-        "text-[10px] font-medium leading-none text-muted",
+        "text-[10px] font-medium leading-none text-muted lg:h-4 lg:min-w-4",
         className,
       )}
     >
@@ -396,7 +424,7 @@ export function Flag({
 export function Skeleton({ className }: { className?: string }) {
   return (
     <div
-      className={cn("animate-pulse rounded-[4px] bg-[#1b2631]", className)}
+      className={cn("rounded-[4px] bg-[#1b2631]", className)}
     />
   );
 }

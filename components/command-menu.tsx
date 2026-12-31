@@ -4,7 +4,7 @@ import * as React from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { CornerDownLeft, MapPin, Search, Hexagon } from "lucide-react";
 import { useAtlas } from "./atlas-provider";
-import { KeyCombo, Kbd, StatusTag } from "./ui/primitives";
+import { KeyCombo, Kbd } from "./ui/primitives";
 import { rankSites } from "@/lib/alternatives";
 import { fmtScore, titleCase } from "@/lib/format";
 import type { HexRecord, ScoreResult } from "@/lib/types";
@@ -172,8 +172,6 @@ export function CommandMenu({
     return out;
   }, [query, towns, commands, index, scoreFor, goTo, onOpenChange]);
 
-  React.useEffect(() => setActive(0), [query]);
-
   React.useEffect(() => {
     listRef.current
       ?.querySelector<HTMLElement>(`[data-index="${active}"]`)
@@ -201,19 +199,22 @@ export function CommandMenu({
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-40 bg-black/55" />
+        <Dialog.Overlay className="atlas-overlay fixed inset-0 z-40 bg-black/55" />
         <Dialog.Content
           aria-describedby={undefined}
-          className="fixed left-1/2 top-[14vh] z-50 flex max-h-[64vh] w-[min(600px,92vw)] -translate-x-1/2 flex-col overflow-hidden rounded-[10px] border border-line bg-panel shadow-2xl outline-none"
+          className="fixed left-1/2 top-[14vh] z-50 flex max-h-[64vh] w-[min(600px,92vw)] lg:w-[min(520px,92vw)] -translate-x-1/2 flex-col overflow-hidden rounded-[10px] border border-line bg-panel shadow-2xl outline-none"
         >
           <Dialog.Title className="sr-only">Command menu</Dialog.Title>
-          <div className="flex h-11 shrink-0 items-center gap-2 border-b border-line px-3">
+          <div className="atlas-focus flex h-11 lg:h-10 shrink-0 items-center gap-2 border-b border-line px-3">
             <Search size={14} aria-hidden className="shrink-0 text-subtle" />
             <input
               aria-label="Search towns and commands"
               autoFocus
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setActive(0);
+              }}
               onKeyDown={onKeyDown}
               placeholder="Search a town, paste a cell ID, or type a command"
               role="combobox"
@@ -223,7 +224,7 @@ export function CommandMenu({
                 items[active] ? `cmd-${items[active].id}` : undefined
               }
               aria-autocomplete="list"
-              className="h-8 min-w-0 flex-1 rounded-[6px] bg-transparent px-1 text-base lg:text-[13px] text-fg placeholder:text-subtle"
+              className="h-8 min-w-0 flex-1 rounded-[6px] bg-transparent px-1 text-base lg:text-(length:--ui-text) text-fg placeholder:text-subtle"
             />
             <Kbd>Esc</Kbd>
           </div>
@@ -233,10 +234,10 @@ export function CommandMenu({
             id="command-list"
             role="listbox"
             aria-label="Results"
-            className="min-h-0 flex-1 overflow-y-auto p-1"
+            className="atlas-command-results min-h-0 flex-1 overflow-y-auto p-1"
           >
             {items.length === 0 && (
-              <p className="px-3 py-6 text-center text-[12px] text-subtle">
+              <p className="atlas-empty px-3 py-6 text-center text-[12px] text-subtle">
                 Nothing matches “{query}”. Town search covers towns with at
                 least one cell that passes the hard screens.
               </p>
@@ -255,12 +256,13 @@ export function CommandMenu({
                   <div
                     id={`cmd-${item.id}`}
                     data-index={i}
+                    style={{ "--stagger": i } as React.CSSProperties}
                     role="option"
                     aria-selected={isActive}
                     aria-disabled={Boolean(item.disabledReason)}
                     onMouseMove={() => setActive(i)}
                     onClick={() => !item.disabledReason && item.run()}
-                    className={`flex h-8 cursor-pointer items-center gap-2 rounded-[6px] px-2 text-[12px] ${
+                    className={`flex h-8 lg:h-(--ui-control) cursor-pointer items-center gap-2 rounded-[6px] px-2 text-[12px] ${
                       isActive ? "bg-raised text-fg" : "text-muted"
                     } ${item.disabledReason ? "cursor-not-allowed opacity-50" : ""}`}
                   >
@@ -316,8 +318,7 @@ export function CommandMenu({
             <span className="flex items-center gap-1">
               <Kbd>↵</Kbd> run
             </span>
-            <span className="ml-auto flex items-center gap-1.5">
-              <StatusTag status="modeled" />
+            <span className="ml-auto">
               Screening estimates for {mw} MW under the current lens
             </span>
           </div>

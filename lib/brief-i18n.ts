@@ -30,7 +30,6 @@ export interface Strings {
 
   unmeasured: string;
   unmeasuredBody: string;
-  measurementNote: string;
 
   alwaysUnverified: string;
   gridCapacity: string;
@@ -38,7 +37,6 @@ export interface Strings {
   availability: string;
 
   modelledSpend: string;
-  templateNote: string;
 
   bands: Record<BandKey, string>;
   factors: Record<FactorKey, string>;
@@ -81,8 +79,6 @@ const EN: Strings = {
   unmeasured: "Not everything is measured",
   unmeasuredBody:
     "{factors} {verb} no data in this build, so {pronoun} dropped from the score rather than guessed. {b}% of the buildability weight and {c}% of the community weight is actually measured.",
-  measurementNote:
-    "Measured values are quoted in the words and units of the dataset that published them.",
 
   alwaysUnverified: "Three things this screen can never tell you",
   gridCapacity:
@@ -92,8 +88,6 @@ const EN: Strings = {
     "Availability is unknown. This is a geographic screening cell, not a parcel, and nothing here says any land is for sale.",
 
   modelledSpend: "Modelled annual electricity spend at this size is {usd}.",
-  templateNote:
-    "Written offline from measured values using a fixed template, with no language model involved.",
 
   bands: {
     strong: "Strong site",

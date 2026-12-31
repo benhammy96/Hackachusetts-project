@@ -147,9 +147,9 @@ export function BriefPanel({
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-40 bg-black/50" />
+        <Dialog.Overlay className="atlas-overlay fixed inset-0 z-40 bg-black/50" />
         <Dialog.Content
-          className="fixed right-0 top-0 z-50 flex h-full w-full max-w-[520px] flex-col border-l border-line bg-panel shadow-2xl outline-none"
+          className="atlas-drawer fixed right-0 top-0 z-50 flex h-full w-full max-w-[520px] flex-col border-l border-line bg-panel shadow-2xl outline-none"
           aria-describedby="brief-desc"
         >
           <div className="shrink-0 border-b border-line px-4 py-3">

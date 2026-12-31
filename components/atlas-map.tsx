@@ -512,6 +512,11 @@ export function AtlasMap() {
   const hoverTownKey = hover?.town ?? null;
   const hoveredH3 = hover?.h3 ?? null;
   const selectedTownKey = selected?.town ?? null;
+  // Keep the marker datum stable across hover, zoom and scenario updates.
+  const marker = React.useMemo<LngLat[]>(
+    () => (selected ? [[selected.lng, selected.lat]] : []),
+    [selected],
+  );
 
   const deckLayers = React.useMemo(() => {
     const out: unknown[] = [];
@@ -919,7 +924,6 @@ export function AtlasMap() {
     }
 
     if (selected) {
-      const center: LngLat = [selected.lng, selected.lat];
       out.push(
         new PolygonLayer<LngLat[]>({
           id: "selected-cell",
@@ -934,13 +938,22 @@ export function AtlasMap() {
           getLineColor: [89, 255, 222, 255],
         }),
         new ScatterplotLayer<LngLat>({
-          id: "selection-marker",
+          id: `selection-marker-${selected.h3}`,
           ...FLAT,
           ...belowLabels,
-          data: [center],
+          data: marker,
           getPosition: (d) => d,
           radiusUnits: "pixels",
           getRadius: 6,
+          transitions: prefersReducedMotion()
+            ? undefined
+            : {
+                getRadius: {
+                  duration: 260,
+                  enter: () => [11],
+                  easing: (t: number) => 1 - (1 - t) ** 3,
+                },
+              },
           stroked: true,
           lineWidthUnits: "pixels",
           getLineWidth: 2.5,
@@ -1003,6 +1016,7 @@ export function AtlasMap() {
     towns.data,
     townLookup,
     hoveredH3,
+    hoverTownKey,
     selectedTownKey,
     water.data,
     zoom,
@@ -1013,6 +1027,7 @@ export function AtlasMap() {
     scored,
     transmission.data,
     selected,
+    marker,
     pinned,
     mw,
     lens,
@@ -1088,7 +1103,7 @@ export function AtlasMap() {
           onClick={resetView}
           aria-label="Reset to statewide view"
           title="Reset to statewide view (R)"
-          className="map-reset absolute z-10 grid size-9 place-items-center rounded-lg border border-line bg-panel text-muted hover:text-accent"
+          className="atlas-action map-reset absolute z-10 grid size-(--ui-control) place-items-center rounded-lg border border-line bg-panel text-muted hover:text-accent"
         >
           <LocateFixed size={18} />
         </button>
@@ -1117,8 +1132,20 @@ export function AtlasMap() {
         />
 
         {(loading || !ready) && (
-          <div className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-[8px] border border-line bg-panel/95 px-4 py-3 text-[12px] text-muted">
-            Loading the statewide screening grid…
+          <div
+            role="status"
+            className="atlas-loading pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-[8px] border border-line bg-panel/95 px-4 py-3 text-[12px] text-muted"
+          >
+            {loading ? "Loading the statewide screening grid…" : "Preparing the map…"}
+            <div aria-hidden className="mt-2 flex gap-1">
+              {[ready, !loading].map((complete, i) => (
+                <span
+                  key={i}
+                  data-ready={complete}
+                  className="h-0.5 flex-1 origin-left rounded-full bg-line data-[ready=true]:bg-accent"
+                />
+              ))}
+            </div>
           </div>
         )}
       </div>
@@ -1193,7 +1220,7 @@ function LocationReadout({
   statewide?: boolean;
 }) {
   return (
-    <div className="map-location pointer-events-none absolute left-4 top-4 z-10 flex h-10 max-w-[calc(100%-242px)] items-center gap-2 rounded-lg border border-line bg-panel/95 px-3 text-[13px] shadow-sm">
+    <div className="map-location pointer-events-none absolute left-(--ui-pad) top-(--ui-pad) z-10 flex h-10 max-w-[calc(100%-242px)] items-center gap-2 rounded-lg border border-line bg-panel/95 px-3 text-[13px] shadow-sm lg:h-8 lg:max-w-[calc(100%-200px)] lg:gap-1.5 lg:px-2.5 lg:text-(length:--ui-text)">
       <MapPin size={16} className="shrink-0 text-accent" aria-hidden />
       <span className="truncate font-semibold">
         {town?.name ?? (statewide ? "Massachusetts" : "Outside grid")}

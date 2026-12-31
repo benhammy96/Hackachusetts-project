@@ -33,9 +33,8 @@ export function Hint({
           sideOffset={6}
           collisionPadding={12}
           className={cn(
-            "z-50 max-w-[300px] rounded-[8px] border border-line bg-raised px-2.5 py-2",
+            "atlas-popup z-50 max-w-[min(300px,90vw)] lg:max-w-[264px] rounded-[8px] border border-line bg-raised px-2.5 py-2",
             "text-[11.5px] leading-snug text-muted shadow-lg",
-            "data-[state=delayed-open]:animate-in data-[state=delayed-open]:fade-in-0",
             className,
           )}
         >
@@ -61,7 +60,7 @@ export function InfoDot({
       <button
         type="button"
         aria-label={label}
-        className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-subtle transition-colors hover:text-accent"
+        className="atlas-action inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-subtle transition-colors hover:text-accent"
       >
         <Info size={12} strokeWidth={2} aria-hidden />
       </button>

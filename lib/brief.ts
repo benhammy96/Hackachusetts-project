@@ -182,7 +182,6 @@ export function composeBrief(ctx: BriefContext, lang: LangCode, audience: Audien
     );
   }
 
-  out.push(`---\n_${t.measurementNote}_\n\n_${t.templateNote}_`);
   return out.join("\n\n");
 }
 

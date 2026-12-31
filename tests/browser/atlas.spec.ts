@@ -108,6 +108,30 @@ test("layers, keyboard commands, exclusions, alternatives and a disconnected bri
   await expect(detail).toContainText("Screen a site");
 });
 
+test("switching cells replaces the inspector heading and clearing removes it", async ({
+  page,
+}) => {
+  const detail = inspector(page);
+  const headings = detail.getByRole("heading", { level: 2 });
+  const map = page.locator(".maplibregl-canvas");
+  const bounds = await map.boundingBox();
+  let previous = "Site inspector";
+  for (const x of [0.42, 0.48, 0.42, 0.48]) {
+    await map.click({
+      position: { x: bounds!.width * x, y: bounds!.height * 0.44 },
+    });
+    await expect(detail.getByText("Screening estimate", { exact: true })).toBeVisible();
+    await expect(headings).toHaveCount(1);
+    await expect(headings).not.toHaveText(previous);
+    previous = await headings.innerText();
+    await expect(detail.getByText(/km² cell/)).toHaveCount(1);
+  }
+  await button(page, "Close").click();
+  await expect(detail.getByText("Screen a site")).toBeVisible();
+  await expect(headings).toHaveText(["Site inspector"]);
+  await expect(detail.getByText(/km² cell/)).toHaveCount(0);
+});
+
 test("desktop, tablet, phone and landscape layouts stay within the viewport", async ({
   page,
 }) => {
@@ -185,12 +209,12 @@ test.describe("phone", () => {
     await page.locator(".site-explorer tbody tr").first().tap();
     await expect(inspector(page)).toBeVisible();
     await button(page, "Scenario and tools").tap();
-    await page.getByRole("radio", { name: "300 MW" }).tap();
-    await page
-      .getByRole("dialog")
-      .getByLabel("Cooling design")
-      .selectOption("air");
-    await page.getByRole("radio", { name: "Developer" }).tap();
+    await page.getByRole("combobox", { name: "Peak demand preset" }).tap();
+    await page.getByRole("option", { name: "300 MW" }).tap();
+    await page.getByRole("combobox", { name: "Cooling design" }).tap();
+    await page.getByRole("option", { name: "Air cooled" }).tap();
+    await page.getByRole("combobox", { name: "Scoring lens" }).tap();
+    await page.getByRole("option", { name: "Developer" }).tap();
     await page.getByRole("dialog").getByRole("button", { name: "Close" }).tap();
     await expect(inspector(page)).toContainText("345 kV");
     await button(page, "Pin").tap();

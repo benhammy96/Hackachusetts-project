@@ -33,7 +33,10 @@ const AtlasMap = dynamic(
     ssr: false,
     loading: () => (
       <div className="relative min-w-0 flex-1 bg-bg">
-        <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-[12px] text-subtle">
+        <div
+          role="status"
+          className="atlas-loading absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-[12px] text-subtle"
+        >
           Preparing the map…
         </div>
       </div>
@@ -67,7 +70,7 @@ function Shell() {
   };
   const showInspector = () => {
     if (mobile) setPanel("inspector");
-    else if (window.innerWidth < 1280) setDesktopExplorer(false);
+    else if (!window.matchMedia("(width >= 72rem)").matches) setDesktopExplorer(false);
   };
   const [briefOpen, setBriefOpen] = React.useState(false);
   const [compareOpen, setCompareOpen] = React.useState(false);
@@ -83,7 +86,7 @@ function Shell() {
   // chrome and the on-screen keyboard also trigger ordinary resize events.
   React.useEffect(() => {
     const small = matchMedia("(width < 64rem)");
-    const wide = matchMedia("(width >= 80rem)");
+    const wide = matchMedia("(width >= 72rem)");
     const check = () => {
       setMobile(small.matches);
       setDesktopExplorer(wide.matches);
@@ -160,7 +163,7 @@ function Shell() {
   });
   const showMap = () => {
     setPanel("map");
-    if (window.innerWidth < 1280) setDesktopExplorer(false);
+    if (!window.matchMedia("(width >= 72rem)").matches) setDesktopExplorer(false);
   };
   const resetMap = () => {
     showMap();
@@ -428,7 +431,7 @@ function Shell() {
         <div className="map-frame flex min-w-0 flex-1 flex-col">
           <AtlasMap />
           {selected && selectedScore && (
-            <div className="flex shrink-0 items-center gap-3 border-t border-line bg-panel px-4 lg:hidden">
+            <div className="atlas-reveal flex shrink-0 items-center gap-3 border-t border-line bg-panel px-4 lg:hidden">
               <button
                 className="flex min-w-0 flex-1 items-center gap-3 py-3 text-left"
                 onClick={showInspector}

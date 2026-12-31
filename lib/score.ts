@@ -442,13 +442,7 @@ export function score(input: ScoreInput): ScoreResult {
     bonuses.reduce((s, b) => s + b.amount, 0),
   );
 
-  let base: number | null;
-  if (buildability === null && community === null) base = null;
-  else if (buildability === null) base = community;
-  else if (community === null) base = buildability;
-  else base = Math.pow(buildability, alpha) * Math.pow(community, 1 - alpha);
-
-  const total = base === null ? null : Math.min(10, round1(base + bonusTotal));
+  const total = combineScores(buildability, community, alpha, bonusTotal);
 
   let divergence: ScoreResult["divergence"] = null;
   if (buildability !== null && community !== null) {
@@ -486,6 +480,84 @@ export function score(input: ScoreInput): ScoreResult {
     divergence,
     unresolved,
     coverage,
+  };
+}
+
+// The inspector uses the same unrounded group scores, bonus, cap and rounding
+// as the live score. Its hypothetical inputs never replace the reported data.
+function combineScores(
+  buildability: number | null,
+  community: number | null,
+  alpha: number,
+  bonusTotal: number,
+): number | null {
+  let base: number | null;
+  if (buildability === null && community === null) base = null;
+  else if (buildability === null) base = community;
+  else if (community === null) base = buildability;
+  else base = Math.pow(buildability, alpha) * Math.pow(community, 1 - alpha);
+
+  return base === null ? null : Math.min(10, round1(base + bonusTotal));
+}
+
+export function scoreEvidence(result: ScoreResult) {
+  const { factors, alpha, bonusTotal, excluded, score } = result;
+  const build = factors.filter((f) => f.group === "buildability");
+  const community = factors.filter((f) => f.group === "community");
+  const missing = factors.filter((f) => f.value === null);
+
+  // Points are additive only within a group. A missing factor has no
+  // allocation, even when an entire group is unavailable.
+  function groupPoints(group: FactorResult[]) {
+    const { measuredWeight } = lensScore(group);
+    return group.map((factor) => {
+      if (factor.value === null) return { factor, points: null };
+      const possible = (10 * factor.weight) / measuredWeight;
+      return { factor, points: { earned: possible * factor.value, possible } };
+    });
+  }
+
+  function estimate(replace: (factor: FactorResult) => number | null) {
+    const groupScore = (group: FactorResult[]) =>
+      lensScore(group.map((f) => ({ ...f, value: replace(f) }))).value;
+    return combineScores(
+      groupScore(build),
+      groupScore(community),
+      alpha,
+      bonusTotal,
+    );
+  }
+
+  let range = null;
+  if (!excluded && missing.length) {
+    const low = estimate((f) => f.value ?? 0);
+    const high = estimate((f) => f.value ?? 1);
+    if (low !== null && high !== null) range = { low, high };
+  }
+
+  // Rank by the change in the actual displayed score if one measured factor
+  // alone reached its maximum. The lens, missing values and bonuses stay fixed.
+  const limits =
+    excluded || score === null
+      ? []
+      : factors
+          .filter((f) => f.value !== null && f.value < 1)
+          .map((factor) => ({
+            factor,
+            gain:
+              (estimate((f) => (f === factor ? 1 : f.value)) ?? score) - score,
+          }))
+          .filter((item) => item.gain > 0)
+          .sort((a, b) => b.gain - a.gain)
+          .slice(0, 2)
+          .map((item) => item.factor);
+
+  return {
+    buildability: groupPoints(build),
+    community: groupPoints(community),
+    missing,
+    range,
+    limits,
   };
 }
 
