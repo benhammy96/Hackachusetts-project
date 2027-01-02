@@ -7,7 +7,7 @@ import {
   Columns2,
   Download,
   Droplets,
-  Keyboard,
+  CircleHelp,
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
@@ -28,14 +28,15 @@ interface TopBarProps {
   onOpenCompare: () => void;
   onExport: () => void;
   onOpenCommand: () => void;
-  onOpenShortcuts: () => void;
+  onHelp: () => void;
+  tourSelector?: "demand" | "cooling" | "lens";
 }
 
 function ScenarioControls() {
   const { mw, setMw, cooling, setCooling, lens, setLens } = useAtlas();
   return (
     <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:gap-3 xl:gap-5 2xl:gap-6">
-      <div className="scenario-control shrink-0">
+      <div className="scenario-control shrink-0" data-tour="demand-selector">
         <div className="flex items-center gap-1">
           Demand
           <InfoDot
@@ -56,7 +57,7 @@ function ScenarioControls() {
           }))}
         />
       </div>
-      <div className="scenario-control shrink-0">
+      <div className="scenario-control shrink-0" data-tour="cooling-selector">
         <div className="flex items-center gap-1">
           Cooling
           <InfoDot
@@ -76,7 +77,7 @@ function ScenarioControls() {
           }))}
         />
       </div>
-      <div className="scenario-control shrink-0">
+      <div className="scenario-control shrink-0" data-tour="lens-selector">
         <div className="flex items-center gap-1">
           Lens
           <InfoDot
@@ -110,7 +111,8 @@ export function TopBar({
   onOpenCompare,
   onExport,
   onOpenCommand,
-  onOpenShortcuts,
+  onHelp,
+  tourSelector,
 }: TopBarProps) {
   const { pinned, selected, mw, lens, meta } = useAtlas();
   const [settings, setSettings] = React.useState(false);
@@ -159,7 +161,7 @@ export function TopBar({
   );
 
   return (
-    <header className="flex h-14 shrink-0 items-center gap-3 border-b border-line bg-panel px-3 lg:h-(--ui-header) lg:gap-3 xl:gap-4 xl:px-4">
+    <header className="flex h-14 shrink-0 items-center gap-2 border-b border-line bg-panel px-3 lg:h-(--ui-header) lg:gap-3 xl:gap-4 xl:px-4">
       <div className="flex items-center gap-2">
         <img src="/icon.svg" width="31" height="31" className="lg:size-6" alt="" />
         <h1 className="text-[22px] lg:text-lg font-semibold tracking-[-0.04em]">Atlas</h1>
@@ -177,7 +179,10 @@ export function TopBar({
           )}
         </Button>
       </div>
-      <div className="hidden shrink-0 border-l border-line pl-2 lg:block xl:pl-4">
+      <div
+        className="header-scenario hidden shrink-0 border-l border-line pl-2 lg:block xl:pl-4"
+        data-selector={tourSelector}
+      >
         <ScenarioControls />
       </div>
       <div className="atlas-header-actions ml-auto hidden items-center gap-1 lg:flex xl:gap-1.5">
@@ -191,15 +196,6 @@ export function TopBar({
           <span className="mr-1 hidden min-[90rem]:inline">Commands</span>
           <Kbd>mod</Kbd>
           <Kbd>K</Kbd>
-        </Button>
-        <Button
-          variant="ghost"
-          aria-label="Keyboard shortcuts"
-          title="Keyboard shortcuts (?)"
-          className="hidden w-(--ui-control) px-0 xl:flex lg:px-0"
-          onClick={onOpenShortcuts}
-        >
-          <Keyboard size={17} aria-hidden />
         </Button>
         <div className="mx-1 hidden h-5 w-px bg-line xl:block" />
         {actions}
@@ -260,9 +256,19 @@ export function TopBar({
         variant="ghost"
         onClick={onOpenCommand}
         aria-label="Open the command menu"
-        className="size-10 px-0 lg:hidden"
+        className="size-9 shrink-0 px-0 lg:hidden"
       >
         <Menu size={20} />
+      </Button>
+      <Button
+        variant="ghost"
+        data-tour="help"
+        aria-label="Help"
+        title="Help, tour and keyboard shortcuts"
+        className="size-9 shrink-0 px-0 lg:size-(--ui-control) lg:px-0"
+        onClick={onHelp}
+      >
+        <CircleHelp size={18} aria-hidden />
       </Button>
     </header>
   );

@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import dynamic from "next/dynamic";
+import { AnimatePresence } from "motion/react";
 import {
   ChevronUp,
   ListOrdered,
@@ -22,9 +23,16 @@ import { DataProvenance } from "@/components/data-provenance";
 import { CommandMenu, type Command } from "@/components/command-menu";
 import { ShortcutsDialog } from "@/components/shortcuts-dialog";
 import { useHotkeys } from "@/components/use-hotkeys";
+import { Introduction } from "@/components/onboarding/introduction";
+import { useOnboarding } from "@/components/onboarding/use-onboarding";
 import { eo658Checklist } from "@/lib/eo658";
 import { COOLING_LABEL, LENS_LABEL, MW_PRESETS } from "@/lib/weights";
 import type { Cooling } from "@/lib/types";
+
+const GuidedTour = dynamic(
+  () => import("@/components/onboarding/guided-tour").then((m) => m.GuidedTour),
+  { ssr: false },
+);
 
 // MapLibre and deck.gl touch the DOM and WebGL on import.
 const AtlasMap = dynamic(
@@ -56,6 +64,8 @@ export default function Page() {
 
 function Shell() {
   const atlas = useAtlas();
+  const onboarding = useOnboarding();
+  const { step, covered } = onboarding;
   const { error, selected, selectedScore, meta, mw, cooling, lens, scenario } =
     atlas;
   const [panel, setPanel] = React.useState<"map" | "explorer" | "inspector">(
@@ -63,14 +73,22 @@ function Shell() {
   );
   const [desktopExplorer, setDesktopExplorer] = React.useState(false);
   const [mobile, setMobile] = React.useState(false);
-  const explorerOpen = mobile ? panel === "explorer" : desktopExplorer;
+  const inspecting =
+    step === "inspector" || (step === "legend" && !onboarding.mapReady);
+  const tourPanel =
+    step === "ranked" ? "explorer" : inspecting ? "inspector" : "map";
+  const activePanel = step ? tourPanel : panel;
+  const showExplorer = step ? step === "ranked" : desktopExplorer;
+  const explorerOpen = mobile ? activePanel === "explorer" : showExplorer;
   const toggleExplorer = () => {
     if (mobile) setPanel(explorerOpen ? "map" : "explorer");
     else setDesktopExplorer((v) => !v);
   };
   const showInspector = () => {
+    const overlayExplorer = !window.matchMedia("(width >= 72rem)").matches;
+    if (step && overlayExplorer) onboarding.move(null, true);
     if (mobile) setPanel("inspector");
-    else if (!window.matchMedia("(width >= 72rem)").matches) setDesktopExplorer(false);
+    else if (overlayExplorer) setDesktopExplorer(false);
   };
   const [briefOpen, setBriefOpen] = React.useState(false);
   const [compareOpen, setCompareOpen] = React.useState(false);
@@ -158,20 +176,34 @@ function Shell() {
     setFindBetterSignal((n) => n + 1);
   });
   const showMap = () => {
+    if (step) onboarding.move(null, true);
     setPanel("map");
-    if (!window.matchMedia("(width >= 72rem)").matches) setDesktopExplorer(false);
+    if (!window.matchMedia("(width >= 72rem)").matches)
+      setDesktopExplorer(false);
   };
   const resetMap = () => {
     showMap();
     atlas.resetView();
   };
-  const openBrief = need(() => setBriefOpen(true));
+  const openBrief = need(() => {
+    if (step) onboarding.move(null, true);
+    setBriefOpen(true);
+  });
+  const openSources = () => {
+    if (step) onboarding.move(null, true);
+    setSourcesOpen(true);
+  };
   const openCompare = () => {
+    if (step) onboarding.move(null);
     if (atlas.pinned.length >= 2) setCompareOpen(true);
     else
       toast("Pin at least two sites", {
         description: "Press P on a selected site to pin it.",
       });
+  };
+  const closeExplorer = () => {
+    if (step) onboarding.move(null);
+    else toggleExplorer();
   };
   const toggle3d = () => {
     showMap();
@@ -179,26 +211,30 @@ function Shell() {
   };
   const toggleGrid = () => atlas.setLayer("hexes", !atlas.layers.hexes);
 
-  useHotkeys({
-    "mod+k": () => setCommandOpen((v) => !v),
-    "/": focusSearch,
-    "?": () => setShortcutsOpen(true),
-    "[": toggleExplorer,
-    escape: () => atlas.select(null),
-    "1": () => atlas.setMw(MW_PRESETS[0].mw),
-    "2": () => atlas.setMw(MW_PRESETS[1].mw),
-    "3": () => atlas.setMw(MW_PRESETS[2].mw),
-    "4": () => atlas.setMw(MW_PRESETS[3].mw),
-    v: toggle3d,
-    g: toggleGrid,
-    r: resetMap,
-    z: zoomToSelected,
-    p: pinSelected,
-    f: findBetter,
-    b: openBrief,
-    c: openCompare,
-    e: onExport,
-  });
+  useHotkeys(
+    covered || step
+      ? {}
+      : {
+          "mod+k": () => setCommandOpen((v) => !v),
+          "/": focusSearch,
+          "?": () => setShortcutsOpen(true),
+          "[": toggleExplorer,
+          escape: () => atlas.select(null),
+          "1": () => atlas.setMw(MW_PRESETS[0].mw),
+          "2": () => atlas.setMw(MW_PRESETS[1].mw),
+          "3": () => atlas.setMw(MW_PRESETS[2].mw),
+          "4": () => atlas.setMw(MW_PRESETS[3].mw),
+          v: toggle3d,
+          g: toggleGrid,
+          r: resetMap,
+          z: zoomToSelected,
+          p: pinSelected,
+          f: findBetter,
+          b: openBrief,
+          c: openCompare,
+          e: onExport,
+        },
+  );
 
   const noSite = selected ? undefined : "Select a site first";
   const commands: Command[] = [
@@ -221,7 +257,7 @@ function Shell() {
       group: "General",
       label: "Open data sources and vintages",
       keywords: "provenance",
-      run: () => setSourcesOpen(true),
+      run: openSources,
     },
     {
       id: "shortcuts",
@@ -380,7 +416,7 @@ function Shell() {
       : []),
   ];
 
-  if (error) {
+  if (error && !covered) {
     return (
       <main className="flex h-dvh items-center justify-center p-6">
         <div className="panel max-w-[460px] p-4">
@@ -401,30 +437,48 @@ function Shell() {
     );
   }
 
-  return (
-    <main className="flex h-dvh flex-col overflow-hidden">
+  const workspace = (
+    <main
+      className="flex h-dvh flex-col overflow-hidden"
+      inert={covered}
+      data-tour-step={step ?? undefined}
+    >
+      <a
+        href="#site-inspector"
+        className="hidden lg:block sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-50 focus:rounded-[4px] focus:border focus:border-accent focus:bg-panel focus:px-3 focus:py-2 focus:text-fg"
+      >
+        Skip to site inspector
+      </a>
       <TopBar
         explorerOpen={explorerOpen}
         onToggleExplorer={toggleExplorer}
         onOpenCompare={() => setCompareOpen(true)}
         onExport={onExport}
         onOpenCommand={() => setCommandOpen(true)}
-        onOpenShortcuts={() => setShortcutsOpen(true)}
+        onHelp={() => setShortcutsOpen(true)}
+        tourSelector={
+          step === "demand" || step === "cooling" || step === "lens"
+            ? step
+            : undefined
+        }
       />
 
       <div
         className="workspace relative flex min-h-0 flex-1"
-        data-panel={panel}
-        data-explorer={desktopExplorer}
+        data-panel={activePanel}
+        data-explorer={showExplorer}
       >
         <SiteExplorer
           onOpenCompare={openCompare}
           searchSignal={searchSignal}
           onInspect={showInspector}
-          onClose={toggleExplorer}
+          onClose={closeExplorer}
         />
         <div className="map-frame flex min-w-0 flex-1 flex-col">
-          <AtlasMap onOpenSources={() => setSourcesOpen(true)} />
+          <AtlasMap
+            onOpenSources={openSources}
+            onReady={onboarding.setMapReady}
+          />
           {selected && selectedScore && (
             <div className="atlas-reveal flex shrink-0 items-center gap-3 border-t border-line bg-panel px-4 lg:hidden">
               <button
@@ -460,7 +514,7 @@ function Shell() {
         <SiteInspector
           onOpenBrief={openBrief}
           onShowMap={showMap}
-          onOpenSources={() => setSourcesOpen(true)}
+          onOpenSources={openSources}
           findBetterSignal={findBetterSignal}
         />
       </div>
@@ -500,7 +554,41 @@ function Shell() {
         commands={commands}
         onInspect={showInspector}
       />
-      <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
+      <ShortcutsDialog
+        open={shortcutsOpen}
+        onOpenChange={setShortcutsOpen}
+        onIntroduction={() => {
+          setShortcutsOpen(false);
+          onboarding.setIntro(true);
+        }}
+        onTour={() => {
+          setShortcutsOpen(false);
+          onboarding.move("map");
+        }}
+      />
     </main>
+  );
+
+  return (
+    <>
+      {workspace}
+      {covered && (
+        <AnimatePresence onExitComplete={onboarding.afterIntro}>
+          {onboarding.intro && (
+            <Introduction
+              pending={onboarding.pending}
+              onEnter={onboarding.enter}
+            />
+          )}
+        </AnimatePresence>
+      )}
+      {step && onboarding.mapReady !== undefined && atlas.index && (
+        <GuidedTour
+          step={step}
+          onMove={onboarding.move}
+          mapAvailable={onboarding.mapReady}
+        />
+      )}
+    </>
   );
 }

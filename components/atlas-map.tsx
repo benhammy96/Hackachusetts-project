@@ -170,8 +170,10 @@ setWorkerUrl("/vendor/maplibre-gl-worker.mjs");
 
 export function AtlasMap({
   onOpenSources,
+  onReady,
 }: {
   onOpenSources?: () => void;
+  onReady?: (available: boolean) => void;
 } = {}) {
   const {
     index,
@@ -1055,10 +1057,27 @@ export function AtlasMap({
     };
   }, [deckLayers]);
 
+  const hasLand = Boolean(towns.data || towns.error);
+  React.useEffect(() => {
+    if (mapFailed) {
+      onReady?.(false);
+      return;
+    }
+    const map = mapRef.current;
+    if (!ready || !index || !hasLand || !map || !onReady) return;
+    // Wait for the first frame with the loaded screening grid and click handler.
+    const rendered = () => onReady(true);
+    map.once("render", rendered);
+    map.triggerRepaint();
+    return () => {
+      map.off("render", rendered);
+    };
+  }, [ready, mapFailed, index, hasLand, onReady]);
+
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       {mapFailed && (
-        <div role="status" className="m-auto max-w-sm p-6 text-sm text-muted">
+        <div data-tour="map-fallback" role="status" className="m-auto max-w-sm p-6 text-sm text-muted">
           <h2 className="mb-2 text-lg font-semibold text-fg">
             Map unavailable
           </h2>
@@ -1067,6 +1086,7 @@ export function AtlasMap({
         </div>
       )}
       <div
+        data-tour="screening-map"
         className={
           mapFailed
             ? "hidden"

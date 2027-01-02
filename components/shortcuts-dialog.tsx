@@ -1,7 +1,7 @@
 "use client";
 
 import * as Dialog from "@radix-ui/react-dialog";
-import { X } from "lucide-react";
+import { Map, Play, X } from "lucide-react";
 import { Button, KeyCombo } from "./ui/primitives";
 import { SHORTCUTS } from "./use-hotkeys";
 
@@ -9,9 +9,13 @@ import { SHORTCUTS } from "./use-hotkeys";
 export function ShortcutsDialog({
   open,
   onOpenChange,
+  onIntroduction,
+  onTour,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
+  onIntroduction: () => void;
+  onTour: () => void;
 }) {
   const groups = [...new Set(SHORTCUTS.map((s) => s.group))];
 
@@ -24,7 +28,7 @@ export function ShortcutsDialog({
           className="fixed left-1/2 top-1/2 z-50 flex max-h-[80vh] w-[min(520px,92vw)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-[10px] border border-line bg-panel shadow-2xl outline-none"
         >
           <div className="flex shrink-0 items-center justify-between border-b border-line px-4 py-2">
-            <Dialog.Title className="text-[14px] font-semibold text-fg">Keyboard shortcuts</Dialog.Title>
+            <Dialog.Title className="text-[14px] font-semibold text-fg">Atlas help</Dialog.Title>
             <Dialog.Close asChild>
               <Button variant="ghost" size="sm" className="h-7 w-7 px-0" aria-label="Close">
                 <X size={14} aria-hidden />
@@ -32,9 +36,17 @@ export function ShortcutsDialog({
             </Dialog.Close>
           </div>
 
+          <div className="flex shrink-0 flex-wrap gap-2 border-b border-line p-3">
+            <Button onClick={onIntroduction}>
+              <Map size={14} aria-hidden /> View introduction
+            </Button>
+            <Button variant="primary" onClick={onTour}>
+              <Play size={13} aria-hidden /> Take a guided tour
+            </Button>
+          </div>
           <div className="min-h-0 flex-1 overflow-y-auto">
             <table className="w-full border-collapse text-[12px]">
-              <caption className="sr-only">Keyboard shortcuts</caption>
+              <caption className="px-4 py-2 text-left text-[13px] font-medium">Keyboard shortcuts</caption>
               {groups.map((g) => (
                 <tbody key={g}>
                   <tr>

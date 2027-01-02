@@ -1,0 +1,503 @@
+/* Hide the server-rendered welcome before first paint for returning visitors. */
+html[data-atlas-returning] .atlas-introduction {
+  display: none;
+}
+
+.atlas-introduction {
+  --margin: clamp(32px, 5.6vw, 120px);
+  --mint: #67d4c1;
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  padding-inline: max(var(--margin), env(safe-area-inset-left)) max(var(--margin), env(safe-area-inset-right));
+  padding-block: env(safe-area-inset-top) env(safe-area-inset-bottom);
+  background: #0b141d;
+  color: #eff4f6;
+  overflow: auto;
+  isolation: isolate;
+}
+
+.atlas-introduction::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image:
+    linear-gradient(#87b9cc13 1px, transparent 1px),
+    linear-gradient(90deg, #87b9cc13 1px, transparent 1px);
+  background-size: clamp(56px, 6vw, 104px) clamp(56px, 6vw, 104px);
+  background-position: center;
+  mask-image: linear-gradient(90deg, transparent 8%, #000 78%);
+}
+
+.atlas-introduction header,
+.atlas-introduction footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex: none;
+  gap: 12px;
+  height: clamp(80px, 11dvh, 112px);
+}
+
+.atlas-introduction header {
+  border-bottom: 1px solid #a3c0d12e;
+}
+
+.intro-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 29px;
+  font-weight: 600;
+  letter-spacing: -0.045em;
+}
+
+.intro-label, .atlas-introduction footer, .intro-scale {
+  font-family: var(--font-mono);
+  font-size: clamp(11px, 0.85vw, 14px);
+  color: #9eaeba;
+}
+
+.intro-label {
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  font-weight: 500;
+}
+
+.intro-label span {
+  margin-inline: 0.75em;
+  color: var(--color-accent);
+}
+
+.intro-layout {
+  width: 100%;
+  flex: 1 0 auto;
+  display: grid;
+  align-items: center;
+  grid-template-columns: 39% 61%;
+  padding-block: 28px;
+}
+
+.intro-copy {
+  position: relative;
+  z-index: 1;
+}
+
+.intro-copy h1 {
+  font-size: min(5.55vw, 10.5dvh, 112px);
+  font-weight: 500;
+  line-height: 1.035;
+  letter-spacing: -0.055em;
+  margin-left: -0.045em;
+}
+
+.intro-copy h1 span {
+  color: var(--mint);
+}
+
+.intro-copy p {
+  margin-top: clamp(20px, 3.2dvh, 40px);
+  color: #b1beca;
+  font-size: clamp(16px, 1.34vw, 23px);
+  line-height: 1.58;
+  letter-spacing: -0.01em;
+  max-width: 24em;
+  padding-right: 1em;
+  text-wrap: pretty;
+}
+
+.intro-actions {
+  display: flex;
+  align-items: center;
+  gap: clamp(10px, 1vw, 18px);
+  margin-top: clamp(26px, 4.6dvh, 56px);
+  position: relative;
+}
+
+.intro-actions button {
+  height: clamp(46px, 3.65vw, 60px);
+  padding-inline: clamp(16px, 1.6vw, 32px);
+  font-size: clamp(15px, 1.1vw, 19px);
+  gap: 12px;
+  border-radius: 5px;
+  transition: background 150ms, border-color 150ms, color 150ms;
+}
+
+.intro-actions button[data-primary] {
+  background: var(--mint);
+  border-color: var(--mint);
+  font-weight: 600;
+}
+
+.intro-actions button[data-primary]:hover {
+  background: #84e4d3;
+}
+
+.intro-actions button:not([data-primary]) {
+  background: transparent;
+  border-color: #435462;
+}
+
+.intro-actions button:not([data-primary]):hover {
+  border-color: #8cacb8;
+  background: #14232e;
+}
+
+.intro-actions button svg {
+  transition: transform 160ms ease;
+}
+
+.intro-actions button[data-primary]:hover svg {
+  transform: translateX(3px);
+}
+
+.intro-actions button:focus-visible {
+  outline-offset: 5px;
+}
+
+.intro-actions [role="status"] {
+  position: absolute;
+  top: calc(100% + 10px);
+  font-size: 13px;
+  color: var(--color-muted);
+}
+
+.intro-map {
+  container-type: inline-size;
+  position: relative;
+  width: min(106%, 112dvh);
+  aspect-ratio: 1000 / 640;
+  justify-self: center;
+  pointer-events: none;
+}
+
+.intro-map > svg, .intro-map > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.intro-graticule {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  fill: #859ba9;
+  color: #9cb7c5;
+}
+
+.intro-graticule path {
+  stroke: #6e9ab52e;
+  stroke-width: 1;
+  fill: none;
+}
+
+.intro-graticule g:nth-last-child(-n+2) path {
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+
+.intro-graticule .intro-north path:last-child {
+  fill: currentColor;
+}
+
+.intro-towns text {
+  fill: #f4f8fa;
+  font-weight: 500;
+  font-size: 20px;
+  letter-spacing: 0.015em;
+  paint-order: stroke;
+  stroke: #0b141d;
+  stroke-width: 5px;
+  stroke-linejoin: round;
+}
+
+.intro-map figcaption {
+  position: absolute;
+  left: 5%;
+  bottom: 7%;
+  font-size: clamp(13px, 1.05vw, 18px);
+  color: #d1dce3;
+  font-weight: 500;
+}
+
+.intro-scale {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 6px;
+  font-weight: 400;
+}
+
+.intro-ramp {
+  display: flex;
+  height: 7px;
+  width: clamp(90px, 12vw, 200px);
+  gap: 2px;
+}
+
+.intro-excluded {
+  margin-left: 10px;
+  width: 8px;
+  height: 8px;
+}
+
+.atlas-introduction footer {
+  border-top: 1px solid #a3c0d12e;
+  height: clamp(64px, 9dvh, 100px);
+}
+
+.atlas-introduction footer span {
+  display: flex;
+  gap: 1.1em;
+  align-items: center;
+}
+
+.atlas-introduction footer i {
+  width: 3px;
+  height: 3px;
+  background-color: #72909f;
+  border-radius: 50%;
+}
+
+@media (width < 1100px) {
+  .intro-actions button {
+    padding-inline: 14px;
+    gap: 8px;
+  }
+  .intro-copy p {
+    font-size: 15px;
+  }
+}
+
+@media (width < 960px) and (orientation: portrait), (width < 780px) {
+  .atlas-introduction {
+    --margin: clamp(20px, 6.5vw, 56px);
+  }
+  .atlas-introduction::before {
+    mask-image: linear-gradient(transparent 12%, #000 80%);
+  }
+  .atlas-introduction header {
+    height: clamp(60px, 8.5dvh, 88px);
+  }
+  .intro-brand {
+    font-size: 24px;
+    gap: 7px;
+  }
+  .intro-brand img {
+    width: 29px;
+  }
+  .intro-label {
+    font-size: clamp(9px, 2.4vw, 12px);
+    letter-spacing: 0.05em;
+    text-align: right;
+  }
+  .intro-label span {
+    margin-inline: 0.35em;
+  }
+  .intro-layout {
+    grid-template-columns: 1fr;
+    align-content: space-evenly;
+    gap: clamp(20px, 4.5dvh, 48px);
+    padding-block: clamp(20px, 4dvh, 40px);
+  }
+  .intro-copy h1 {
+    font-size: clamp(38px, min(8.2vw, 6.3dvh), 74px);
+    line-height: 1.08;
+  }
+  .intro-copy h1 br:first-child {
+    display: none;
+  }
+  .intro-copy p {
+    font-size: clamp(15px, 2.55vw, 19px);
+    line-height: 1.5;
+    max-width: 34em;
+    margin-top: 16px;
+    padding-right: 0;
+  }
+  .intro-actions {
+    margin-top: 22px;
+  }
+  .intro-actions button {
+    height: 46px;
+    padding-inline: 16px;
+  }
+  .intro-map {
+    width: min(107%, 64dvh);
+  }
+  .intro-map figcaption {
+    font-size: 13px;
+  }
+  .intro-scale {
+    font-size: 10px;
+    gap: 6px;
+  }
+  .intro-ramp {
+    width: 18vw;
+  }
+  .intro-towns text {
+    font-size: clamp(22px, 3cqw, 34px);
+  }
+  .atlas-introduction footer {
+    height: auto;
+    padding-block: 16px;
+    flex-wrap: wrap;
+  }
+}
+
+@media (width < 600px) {
+  .intro-copy h1 {
+    font-size: clamp(36px, 11.1vw, 56px);
+  }
+  .intro-copy h1 br:first-child {
+    display: initial;
+  }
+  .intro-actions button {
+    flex: 1 0 auto;
+    padding-inline: 10px;
+    font-size: clamp(13px, 3.7vw, 15px);
+  }
+  .intro-map {
+    width: 108%;
+    margin-bottom: 27px;
+  }
+  .intro-map figcaption {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    bottom: -24px;
+    white-space: nowrap;
+  }
+  .intro-scale {
+    margin-top: 0;
+  }
+  .intro-excluded {
+    margin-left: 4px;
+  }
+  .intro-graticule g:not(.intro-north) text, .intro-graticule g:last-child {
+    display: none;
+  }
+  .intro-north text {
+    font-size: 28px;
+  }
+  .intro-towns text {
+    font-size: 32px;
+  }
+  .atlas-introduction footer {
+    flex-direction: column;
+    font-size: 10px;
+    gap: 6px;
+    padding-block: 12px;
+  }
+}
+
+@media (width < 370px) {
+  .intro-actions button svg {
+    display: none;
+  }
+  .intro-label { font-size: 8px; }
+}
+
+@media (height < 770px) and (width < 600px) {
+  .intro-layout {
+    gap: 16px;
+    padding-block: 16px;
+  }
+  .intro-copy h1 {
+    font-size: min(10.5vw, 40px);
+  }
+  .intro-copy p {
+    margin-top: 10px;
+    font-size: 14px;
+    line-height: 1.4;
+  }
+  .intro-actions {
+    margin-top: 16px;
+  }
+  .atlas-introduction footer {
+    padding-block: 8px;
+  }
+}
+
+@media (height < 650px) and (width < 600px) {
+  .atlas-introduction header {
+    height: 50px;
+  }
+  .intro-layout {
+    gap: 10px;
+    padding-block: 12px;
+  }
+  .intro-copy h1 {
+    font-size: min(10vw, 36px);
+  }
+  .intro-actions {
+    margin-top: 12px;
+  }
+  .intro-map {
+    width: min(100%, 50dvh);
+  }
+  .atlas-introduction footer {
+    padding-block: 6px;
+  }
+  .atlas-introduction footer span:last-child {
+    display: none;
+  }
+}
+
+@media (orientation: landscape) and (height < 560px) and (width >= 600px) {
+  .atlas-introduction {
+    --margin: 4vw;
+  }
+  .atlas-introduction header {
+    height: 54px;
+  }
+  .intro-layout {
+    grid-template-columns: 44% 56%;
+    padding-block: 12px;
+    gap: 0;
+  }
+  .intro-copy h1 {
+    font-size: min(5vw, 10dvh);
+  }
+  .intro-copy h1 br:first-child {
+    display: initial;
+  }
+  .intro-copy p {
+    font-size: 13px;
+    margin-top: 12px;
+    line-height: 1.4;
+  }
+  .intro-actions {
+    margin-top: 16px;
+  }
+  .intro-actions button {
+    font-size: 13px;
+    height: 42px;
+    padding-inline: 12px;
+  }
+  .intro-map {
+    width: min(100%, 104dvh);
+  }
+  .intro-map figcaption {
+    bottom: 0;
+  }
+  .intro-ramp {
+    width: 74px;
+  }
+  .atlas-introduction footer {
+    height: 42px;
+    padding: 0;
+    font-size: 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .intro-copy > *, .atlas-introduction footer, .intro-map canvas,
+  .intro-map figcaption {
+    opacity: 1 !important;
+    transform: none !important;
+    clip-path: none !important;
+  }
+}

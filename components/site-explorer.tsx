@@ -133,6 +133,7 @@ export function SiteExplorer({
   return (
     <MotionConfig reducedMotion="user">
       <aside
+        data-tour="ranked-sites"
         aria-label="Site explorer"
         className="site-explorer flex shrink-0 flex-col border-r border-line bg-panel"
       >

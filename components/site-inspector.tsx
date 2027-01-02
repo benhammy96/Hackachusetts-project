@@ -65,7 +65,7 @@ function scoreTextClass(key: Band["key"]): string {
   }
 }
 
-const EXAMPLES: { label: string; detail: string; lat: number; lng: number }[] =
+export const EXAMPLES: { label: string; detail: string; lat: number; lng: number }[] =
   [
     {
       label: "Holyoke",
@@ -876,6 +876,7 @@ function Aside({ children }: { children: React.ReactNode }) {
   return (
     <aside
       id="site-inspector"
+      data-tour="site-inspector"
       aria-label="Site inspector"
       className="flex min-h-0 shrink-0 flex-col border-l border-line bg-panel"
       tabIndex={-1}

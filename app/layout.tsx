@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import { Toaster } from "sonner";
+import { introKey } from "@/components/onboarding/storage";
 import "./globals.css";
 
 const ibmPlexSans = localFont({
@@ -68,15 +69,15 @@ export default function RootLayout({
   return (
     <html
       lang="en"
+      suppressHydrationWarning
       className={`${ibmPlexSans.variable} ${ibmPlexMono.variable}`}
     >
       <body>
-        <a
-          href="#site-inspector"
-          className="hidden lg:block sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-50 focus:rounded-[4px] focus:border focus:border-accent focus:bg-panel focus:px-3 focus:py-2 focus:text-fg"
-        >
-          Skip to site inspector
-        </a>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `try { if (localStorage.getItem("${introKey}")) document.documentElement.dataset.atlasReturning = "true" } catch {}`,
+          }}
+        />
         {children}
         <Toaster
           theme="dark"

@@ -8,6 +8,7 @@ const inspector = (page: Page) =>
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
+  await button(page, "Enter Atlas").click();
   await expect(page.locator(".maplibregl-canvas")).toBeVisible();
   await expect(page.getByText(/Loading the statewide/)).toHaveCount(0);
 });

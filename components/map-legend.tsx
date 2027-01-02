@@ -118,7 +118,7 @@ export function MapLegend({
       )}
 
       {layers.hexes && (
-        <div className="score-legend absolute left-(--ui-pad) z-10 max-h-[calc(100%-100px)] overflow-y-auto rounded-lg border border-line bg-panel/95 shadow-sm">
+        <div data-tour="suitability-legend" className="score-legend absolute left-(--ui-pad) z-10 max-h-[calc(100%-100px)] overflow-y-auto rounded-lg border border-line bg-panel/95 shadow-sm">
           <button
             type="button"
             className="block w-full p-3 text-left lg:p-2.5"
@@ -179,7 +179,7 @@ export function MapLegend({
       )}
 
       {/* View switch and layer control */}
-      <div className="map-tools pointer-events-none absolute right-(--ui-pad) top-(--ui-pad) z-20 flex flex-col items-end gap-1.5">
+      <div data-tour="layer-controls" className="map-tools pointer-events-none absolute right-(--ui-pad) top-(--ui-pad) z-20 flex flex-col items-end gap-1.5">
         <div className="pointer-events-auto flex items-center gap-1.5">
           <SegmentedControl<MapView>
             label="Map view"

@@ -10,6 +10,26 @@ type State = {
 };
 
 const cache = new Map<string, FeatureCollection>();
+const pending = new Map<string, Promise<FeatureCollection>>();
+
+// The introduction and the map can request the same geometry before either
+// has finished loading. Share the request and the decoded features.
+function loadGeometry(url: string) {
+  const request = pending.get(url);
+  if (request) return request;
+  const next = fetch(url)
+    .then((r) => {
+      if (!r.ok) throw new Error(`${r.status} ${r.statusText}`);
+      return r.json() as Promise<FeatureCollection>;
+    })
+    .then((data) => {
+      cache.set(url, data);
+      return data;
+    })
+    .finally(() => pending.delete(url));
+  pending.set(url, next);
+  return next;
+}
 
 /**
  * Fetch a map overlay once, only when it is first switched on. Overlays are
@@ -31,13 +51,8 @@ export function useGeoJson(url: string, enabled: boolean): State {
     }
     let alive = true;
     setState((s) => ({ ...s, loading: true, error: null }));
-    fetch(url)
-      .then((r) => {
-        if (!r.ok) throw new Error(`${r.status} ${r.statusText}`);
-        return r.json() as Promise<FeatureCollection>;
-      })
+    loadGeometry(url)
       .then((data) => {
-        cache.set(url, data);
         if (alive) setState({ data, loading: false, error: null });
       })
       .catch((e: unknown) => {
